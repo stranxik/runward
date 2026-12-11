@@ -18,8 +18,8 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@typescript-eslint/parser": "^8.72.1",
-    "eslint": "^10.14.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "eslint": "^10.16.0",
     "tsx": "^4.19.2",
     "typescript": "~6.0.3"
   }
