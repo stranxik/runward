@@ -1,7 +1,7 @@
 
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Runward v<VERSION>                                                      │
-│ After the spec: ship and run                                         │
+│ Your agent says it's done. runward asks for the proof.               │
 └──────────────────────────────────────────────────────────────────────┘
 
 

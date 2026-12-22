@@ -38,7 +38,7 @@ function copyTree(w: Writer, srcDir: string, destDir: string): void {
 }
 
 export async function initCommand(opts: InitOptions): Promise<void> {
-  console.log(createHeader(`Runward v${VERSION}`, "After the spec: ship and run"));
+  console.log(createHeader(`Runward v${VERSION}`, "Your agent says it's done. runward asks for the proof."));
 
   const yes = isNonInteractive();
   const example = opts.example ?? false;

@@ -106,7 +106,8 @@ assembled from artifacts each repository already emitted, summoned only on a rea
 never a live pipe into the repos.
 ## Tagline
 
-- Primary: **"After the spec, the hard part starts. runward ships it and runs it."**
+- Primary, since 2026-12-22 (one line on the site, the README, the GitHub card and the command): **"Your agent says it's done. runward asks for the proof."**
+- Former primary, until 2026-12-22: "After the spec, the hard part starts. runward ships it and runs it."
 - Belief line (for CTOs): "The model is an adapter. The discipline is the product."
 
 ## Six messaging pillars (claim + proof)

@@ -1,7 +1,7 @@
 {
   "name": "runward",
   "version": "0.47.0",
-  "description": "After the spec: ship and run. A delivery framework for agentic systems — floor first, evolution on evidence, governance from day zero, handover with proof.",
+  "description": "Your agent says it's done. runward asks for the proof. A command, not a model, checks that every claim points to something that exists. Open source, MIT.",
   "keywords": [
     "agentic",
     "ai-agents",

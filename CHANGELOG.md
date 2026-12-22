@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### One tagline: "Your agent says it's done. runward asks for the proof."
+
+The command's description, the header `runward init` prints, the package description and the first lines of the
+README now say what the site says. They said "After the spec: ship and run". No behaviour changes; the header line of
+`init` is the only output that differs.
+
 ### The closed values runward-fleet reads are recorded as published by 0.47.0
 
 `docs/spec/runward-closed-values.json` named the values the published 0.46.0 writes, and listed the ones
