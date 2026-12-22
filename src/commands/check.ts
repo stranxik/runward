@@ -845,7 +845,7 @@ export async function checkCommand(opts: { path?: string; strict?: boolean; hook
       deliverables: deliverablesData,
       conformance: conformanceData,
       corpusPin: corpusStamp(rulesDir(mission)),
-      corpusDrift: corpusDrift(mission, rulesDir(mission)),
+      corpusDrift: drift,
       gateNonScope: GATE_NON_SCOPE,
       next: nextPayload(next),
       coverage,
