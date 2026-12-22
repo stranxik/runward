@@ -4,7 +4,8 @@
 // it is not allowed to call).
 
 import type { ToolDefinition, ToolRole } from "../core/ports/out/tool.port.js";
-import { ValidationError, NotFoundError } from "./errors.js";
+import type { ToolRegistryPort } from "../core/ports/out/tool-registry.port.js";
+import { ValidationError, NotFoundError } from "../core/domain/errors.js";
 import {
   composeMiddleware,
   type ToolInvocation,
@@ -13,7 +14,7 @@ import {
 
 const ROLE_RANK: Record<ToolRole, number> = { viewer: 0, operator: 1, admin: 2 };
 
-export class ToolRegistry {
+export class ToolRegistry implements ToolRegistryPort {
   private readonly tools = new Map<string, ToolDefinition>();
 
   constructor(private readonly middlewares: ToolMiddleware[]) {}

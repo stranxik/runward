@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### The reference floor's core no longer imports its infrastructure
+
+In `floor-ts`, `handle-request.usecase.ts` imported the tool registry, the suspension signal, the logger
+contract and the error classes from `src/infrastructure/`, against the rule the floor is there to show.
+The contracts now live in the core (`ports/out/tool-registry.port.ts`, `ports/out/logger.port.ts`,
+`domain/errors.ts`) and the infrastructure implements them. `test/core-boundary.test.ts` refuses any import
+that leaves `src/core`. No behaviour changes, and nothing in the npm package changes.
+
 ### The closed values runward-fleet reads are recorded as published by 0.47.0
 
 `docs/spec/runward-closed-values.json` named the values the published 0.46.0 writes, and listed the ones

@@ -21,7 +21,7 @@ import type {
   ModelResult,
   ModelTier,
 } from "../../core/ports/out/model-provider.port.js";
-import { ModelProviderError } from "../../infrastructure/errors.js";
+import { ModelProviderError } from "../../core/domain/errors.js";
 
 // Adapter configuration, resolved from the environment at assembly time
 // (container). The model names map the three tiers.

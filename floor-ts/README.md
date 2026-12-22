@@ -140,21 +140,22 @@ overrides. They never hit the network and depend on no key.
 | --- | --- |
 | Pure domain, zero framework | `src/core/domain/request.ts` (only zod, as a schema library) |
 | Domain ports (contracts) | `src/core/ports/in/`, `src/core/ports/out/` |
+| Core depends on nothing outside the core | `test/core-boundary.test.ts` refuses an import that leaves `src/core` |
 | Model as an adapter behind a port | `src/core/ports/out/model-provider.port.ts` plus `src/adapters/model/echo-model.adapter.ts` (echo) and `src/adapters/model/openai-compatible-model.adapter.ts` (real) |
 | Three-tier model port (fast / balanced / deep) | `ModelTier` type in `model-provider.port.ts`, mapped from complexity in the use case |
 | Persistence behind a port (append-only run journal: create / appendStep / updateStatus, no replace) | `src/core/ports/out/run-repository.port.ts` plus `src/adapters/persistence/in-memory-run.repo.ts` |
 | Clock behind a port (determinism) | `src/core/ports/out/clock.port.ts` |
 | Stateless reducer agent | `src/core/application/handle-request.usecase.ts` (no instance state, everything goes through the repo) |
 | Plan-and-execute orchestrator (composes, no business logic) | same file, steps plan -> tool -> model -> synthesis |
-| Tool registry, single surface | `src/infrastructure/registry.ts` |
+| Tool registry, single surface | `src/core/ports/out/tool-registry.port.ts` plus `src/infrastructure/registry.ts` |
 | Middleware chain (log, access, cost, approval) | `src/infrastructure/middleware.ts` |
 | Tool-level access control (filtered before exposure) | `ToolRegistry.listFor` plus `accessMiddleware` |
 | Human approval anchored in the tool contract | `requiresApproval` field in `tool.port.ts` plus `approvalMiddleware` |
-| Suspend-and-rehydrate on approval (serialized run, freed process, resume on decision) | `SuspensionRequired` in `middleware.ts`, `suspend`/`clearPending` in `run-repository.port.ts`, `resumeRun` in the use case |
+| Suspend-and-rehydrate on approval (serialized run, freed process, resume on decision) | `SuspensionRequired` in `tool-registry.port.ts`, returned by `approvalMiddleware`, `suspend`/`clearPending` in `run-repository.port.ts`, `resumeRun` in the use case |
 | Prompt provenance (per-call fingerprint: prompt hash, model, tier, timestamp, recorded output) | `PromptProvenance` in `run-repository.port.ts`, recorded in the use case, read through `getProvenance(runId)` |
-| Structured logs, propagated request id, cycle events | `src/infrastructure/observability/logger.ts`, propagated in the use case |
+| Structured logs, propagated request id, cycle events | `src/core/ports/out/logger.port.ts` plus `src/infrastructure/observability/logger.ts`, propagated in the use case |
 | Per-model-call metrics (tokens, tier) | `ModelResult` in `model-provider.port.ts`, traced in the use case |
-| Typed error model | `src/infrastructure/errors.ts` (`AppError` and subclasses) |
+| Typed error model | `src/core/domain/errors.ts` (`AppError` and subclasses) |
 | Dependency injection container | `src/infrastructure/container.ts` |
 | Feature detection at startup (minimal / full) | `src/infrastructure/config/env.ts` (`loadEnv`, `detectFeatures`) |
 | Contract validation at the boundary | zod schemas plus `safeParse` in the use case and the registry |
@@ -165,6 +166,7 @@ overrides. They never hit the network and depend on no key.
 | Floor | File | What |
 | --- | --- | --- |
 | Unit (pure domain) | `test/domain.test.ts` | deterministic business rule, no mock |
+| Architecture (dependency direction) | `test/core-boundary.test.ts` | no import leaves `src/core` |
 | Contract (valid / invalid schema) | `test/contract.test.ts` | catches schema-to-data drift |
 | Integration (use case through the container) | `test/orchestration.test.ts` | full path, access, approval, persistence |
 | Evaluation (behavioral quality) | `src/eval/harness.ts` | judge-model stub on the committed eval set (`EVAL_CASES`; a true hold-out lives outside the repo) |
@@ -181,11 +183,14 @@ floor-ts/
     demo.ts
     core/
       domain/request.ts
+      domain/errors.ts
       ports/in/handle-request.port.ts
       ports/out/model-provider.port.ts
       ports/out/run-repository.port.ts
       ports/out/clock.port.ts
       ports/out/tool.port.ts
+      ports/out/tool-registry.port.ts
+      ports/out/logger.port.ts
       application/handle-request.usecase.ts
     adapters/
       model/echo-model.adapter.ts
@@ -198,10 +203,10 @@ floor-ts/
       registry.ts
       middleware.ts
       observability/logger.ts
-      errors.ts
     eval/harness.ts
   test/
     domain.test.ts
+    core-boundary.test.ts
     contract.test.ts
     orchestration.test.ts
     cost-cap.test.ts

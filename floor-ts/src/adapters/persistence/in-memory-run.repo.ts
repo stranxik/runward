@@ -16,7 +16,7 @@ import type {
   PromptProvenance,
 } from "../../core/ports/out/run-repository.port.js";
 import type { RequestId } from "../../core/domain/request.js";
-import { NotFoundError, ValidationError } from "../../infrastructure/errors.js";
+import { NotFoundError, ValidationError } from "../../core/domain/errors.js";
 
 export class InMemoryRunRepository implements RunRepositoryPort {
   private readonly store = new Map<RequestId, RunRecord>();
