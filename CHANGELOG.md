@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### CI refuses a new function above a complexity of 50
+
+`npm run lint:complexity` runs ESLint's `complexity` rule on `src/` with a ceiling of 50. The 15 functions
+already above it are recorded, per file, in `eslint-complexity-suppressions.json`, and the list can only
+shrink: an entry whose function is gone fails until it is pruned. A recorded function that grows further is
+not seen. No source file changes.
+
 ### The closed values runward-fleet reads are recorded as published by 0.47.0
 
 `docs/spec/runward-closed-values.json` named the values the published 0.46.0 writes, and listed the ones
