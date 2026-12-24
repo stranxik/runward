@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { ModelProviderPort } from "../core/ports/out/model-provider.port.js";
 import type { RunRepositoryPort } from "../core/ports/out/run-repository.port.js";
 import type { ClockPort } from "../core/ports/out/clock.port.js";
+import type { Logger } from "../core/ports/out/logger.port.js";
 import { HandleRequestUseCase } from "../core/application/handle-request.usecase.js";
 import type { RequestId } from "../core/domain/request.js";
 
@@ -24,7 +25,7 @@ import {
   approvalMiddleware,
   type ApprovalGate,
 } from "./middleware.js";
-import { StructuredLogger, type Logger } from "./observability/logger.js";
+import { StructuredLogger } from "./observability/logger.js";
 import { detectFeatures, loadEnv, type Env, type Features } from "./config/env.js";
 
 // Injectable overrides: very handy for tests (frozen clock, capturing logger,

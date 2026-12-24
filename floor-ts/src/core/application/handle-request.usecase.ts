@@ -4,8 +4,8 @@
 // through RunRepositoryPort; no instance field carries run state.
 //
 // Explicit dependencies injected through the constructor (dependency
-// inversion). The orchestrator only knows ports and the registry, never a
-// concrete adapter.
+// inversion). The orchestrator only knows ports, the tool registry included,
+// never a concrete adapter.
 
 import { createHash } from "node:crypto";
 
@@ -25,17 +25,17 @@ import type {
 } from "../ports/out/run-repository.port.js";
 import type { ClockPort } from "../ports/out/clock.port.js";
 import { roleAtLeast, type ToolRole } from "../ports/out/tool.port.js";
-import type { ToolRegistry } from "../../infrastructure/registry.js";
 import {
   isSuspensionRequired,
   type SuspensionRequired,
-} from "../../infrastructure/middleware.js";
-import type { Logger } from "../../infrastructure/observability/logger.js";
+  type ToolRegistryPort,
+} from "../ports/out/tool-registry.port.js";
+import type { Logger } from "../ports/out/logger.port.js";
 import {
   ValidationError,
   NotFoundError,
   UnauthorizedError,
-} from "../../infrastructure/errors.js";
+} from "../domain/errors.js";
 
 // SHA-256 (hex) of the prompt actually sent. A pure, deterministic function:
 // no I/O, no clock, no randomness — safe in the application layer.
@@ -65,7 +65,7 @@ export interface HandleRequestDeps {
   model: ModelProviderPort;
   repo: RunRepositoryPort;
   clock: ClockPort;
-  registry: ToolRegistry;
+  registry: ToolRegistryPort;
   logger: Logger;
   // Request-id factory, injected to stay deterministic in tests.
   newRequestId: () => RequestId;

@@ -3,27 +3,12 @@
 // stream will one day feed evaluation and provenance (see rule:
 // observability-structured-json-logs).
 
-export type LogLevel = "debug" | "info" | "warn" | "error";
-
-export interface LogContext {
-  module?: string;
-  requestId?: string;
-  [key: string]: unknown;
-}
-
-export interface CycleEvent {
-  requestId: string;
-  step: string;
-  data?: Record<string, unknown>;
-}
-
-// The logger is a simple infrastructure port. It stays injectable so tests
-// can capture lines instead of writing to stdout.
-export interface Logger {
-  log(level: LogLevel, message: string, ctx?: LogContext): void;
-  // Cycle event: a step crossed by the orchestrator or a tool.
-  emitCycleEvent(event: CycleEvent): void;
-}
+import type {
+  CycleEvent,
+  LogContext,
+  LogLevel,
+  Logger,
+} from "../../core/ports/out/logger.port.js";
 
 // Fields considered sensitive: their value is replaced before any
 // serialization. A secret must never travel through the logs (see rule:
