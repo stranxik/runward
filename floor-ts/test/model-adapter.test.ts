@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OpenAiCompatibleModelAdapter } from "../src/adapters/model/openai-compatible-model.adapter.ts";
-import { ModelProviderError } from "../src/infrastructure/errors.ts";
+import { ModelProviderError } from "../src/core/domain/errors.ts";
 
 const MODELS = { fast: "m-fast", balanced: "m-bal", deep: "m-deep" } as const;
 

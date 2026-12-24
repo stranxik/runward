@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { InMemoryRunRepository } from "../src/adapters/persistence/in-memory-run.repo.ts";
-import { NotFoundError, ValidationError } from "../src/infrastructure/errors.ts";
+import { NotFoundError, ValidationError } from "../src/core/domain/errors.ts";
 
 test("journal: create opens a running run; re-creating (replace) is forbidden", async () => {
   const repo = new InMemoryRunRepository();

@@ -26,7 +26,7 @@ import type { ToolDefinition } from "../src/core/ports/out/tool.port.ts";
 import {
   ValidationError,
   UnauthorizedError,
-} from "../src/infrastructure/errors.ts";
+} from "../src/core/domain/errors.ts";
 
 const fixedClock = { nowIso: () => "2026-01-01T00:00:00.000Z" };
 

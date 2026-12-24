@@ -1,0 +1,72 @@
+{
+  "src/commands/check.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/commands/rules.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/commands/status.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/commands/update.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/commands/verify.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/analyze.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/characterize.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/delegation-sample.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/delegation.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/evidence-levels.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/evidence.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/lib/report.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/summary-md.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/lib/verdict.ts": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}

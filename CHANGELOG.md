@@ -8,6 +8,21 @@ The command's description, the header `runward init` prints, the package descrip
 README now say what the site says. They said "After the spec: ship and run". No behaviour changes; the header line of
 `init` is the only output that differs.
 
+### CI refuses a new function above a complexity of 50
+
+`npm run lint:complexity` runs ESLint's `complexity` rule on `src/` with a ceiling of 50. The 15 functions
+already above it are recorded, per file, in `eslint-complexity-suppressions.json`, and the list can only
+shrink: an entry whose function is gone fails until it is pruned. A recorded function that grows further is
+not seen. No source file changes.
+
+### The reference floor's core no longer imports its infrastructure
+
+In `floor-ts`, `handle-request.usecase.ts` imported the tool registry, the suspension signal, the logger
+contract and the error classes from `src/infrastructure/`, against the rule the floor is there to show.
+The contracts now live in the core (`ports/out/tool-registry.port.ts`, `ports/out/logger.port.ts`,
+`domain/errors.ts`) and the infrastructure implements them. `test/core-boundary.test.ts` refuses any import
+that leaves `src/core`. No behaviour changes, and nothing in the npm package changes.
+
 ### The closed values runward-fleet reads are recorded as published by 0.47.0
 
 `docs/spec/runward-closed-values.json` named the values the published 0.46.0 writes, and listed the ones

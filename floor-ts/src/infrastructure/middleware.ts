@@ -6,8 +6,9 @@
 // denied).
 
 import type { ToolDefinition, ToolRole } from "../core/ports/out/tool.port.js";
-import type { Logger } from "./observability/logger.js";
-import { UnauthorizedError, ApprovalDeniedError } from "./errors.js";
+import type { Logger } from "../core/ports/out/logger.port.js";
+import { SuspensionRequired } from "../core/ports/out/tool-registry.port.js";
+import { UnauthorizedError, ApprovalDeniedError } from "../core/domain/errors.js";
 
 // Context of a tool invocation traveling through the chain.
 export interface ToolInvocation {
@@ -42,23 +43,6 @@ const ROLE_RANK: Record<ToolRole, number> = {
 //               serialized and the process freed; a human decides later
 //               through resumeRun. Fail-closed without freezing the process.
 export type ApprovalGate = (ctx: ToolInvocation) => boolean | "absent";
-
-// Suspension signal: returned (not thrown) by the approval middleware when an
-// impactful tool needs an approval that is not available. Suspension is a
-// normal outcome of a run, not an error. The tool did NOT execute.
-export class SuspensionRequired {
-  constructor(
-    readonly tool: string,
-    // Exact, already-validated tool arguments — what the approver decides on.
-    readonly input: unknown,
-    // Deterministic summary built from those arguments (see below).
-    readonly summary: string,
-  ) {}
-}
-
-export function isSuspensionRequired(v: unknown): v is SuspensionRequired {
-  return v instanceof SuspensionRequired;
-}
 
 // Canonical JSON: object keys sorted recursively. Two identical inputs always
 // produce the same string — the summary is reproducible and comparable.

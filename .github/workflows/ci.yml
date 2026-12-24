@@ -337,6 +337,8 @@ jobs:
       - run: npm ci
       - name: the boundary, enforced
         run: npm run lint
+      - name: No new function above the complexity ceiling
+        run: npm run lint:complexity
       - name: the committed reports describe this tree (RWD-2026-0113)
         id: reports
         run: npm run test:reports
