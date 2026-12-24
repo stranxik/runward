@@ -72,6 +72,7 @@
     "mutation:map": "npm run build && node scripts/mutation-coverage-map.mjs",
     "test:junit": "npm run build && node scripts/junit-committable.mjs",
     "lint": "node node_modules/eslint/bin/eslint.js src",
+    "lint:complexity": "node node_modules/eslint/bin/eslint.js src -c eslint.complexity.config.js --suppressions-location eslint-complexity-suppressions.json",
     "test:eslint": "node scripts/eslint-committable.mjs",
     "test:reports": "npm run build && node scripts/reports-fresh.mjs",
     "test:security": "npm run build && node scripts/security-scans.mjs"
