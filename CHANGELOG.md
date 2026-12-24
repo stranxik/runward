@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### One tagline: "Your agent says it's done. runward asks for the proof."
+
+The command's description, the header `runward init` prints, the package description and the first lines of the
+README now say what the site says. They said "After the spec: ship and run". No behaviour changes; the header line of
+`init` is the only output that differs.
+
 ### CI refuses a new function above a complexity of 50
 
 `npm run lint:complexity` runs ESLint's `complexity` rule on `src/` with a ceiling of 50. The 15 functions

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Runward CLI — after the spec: ship and run.
+ * Runward CLI — your agent says it's done, runward asks for the proof.
  * Commands: init (wizard), check (gate audit), status, doctor, wire (harness→channel),
  * update, characterize, compliance (evidence pack), manifest (table plumbing),
  * rules / explain (rule-set surface).
@@ -51,7 +51,7 @@ const program = new Command();
 
 program
   .name("runward")
-  .description("After the spec: ship and run. Delivery framework for agentic systems.")
+  .description("Your agent says it's done. runward asks for the proof. A command, not a model, checks that every claim points to something that exists.")
   .version(VERSION)
   .option("--no-color", "disable colored output")
   .option("--verbose", "detailed logs")
