@@ -10,7 +10,7 @@ import {
   UnauthorizedError,
   ApprovalDeniedError,
   ValidationError,
-} from "../src/infrastructure/errors.ts";
+} from "../src/core/domain/errors.ts";
 
 // Frozen clock for reproducible steps.
 const fixedClock = { nowIso: () => "2026-01-01T00:00:00.000Z" };
