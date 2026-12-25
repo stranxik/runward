@@ -71,6 +71,17 @@ Judging whether a cited test *fails when the promised code changes* stays outsid
 - Presence alone, without citation: a test file on disk that no row cites would read as delivered without ever
   reaching the verdict.
 
+## What would settle it
+
+- A first real mission whose decision names a file or test it delivers: the gate refuses while it is missing
+  and goes green once it is present, without a false red.
+- A deliverable the `file:` / `test:` pointer grammar cannot express (a glob, a directory, a generated set):
+  then the grammar is widened, or a narrower field replaces the label.
+- A promised file that legitimately lives outside the project root: then presence resolves against a base the
+  declaration names, or the label stays limited to project-relative paths.
+- A decision that delivers a file no rule cites: then presence alone is enough and the citation check is
+  limited to `test:` (which the gate reads), or dropped.
+
 ## Reevaluation trigger (mandatory, dated)
 
 When a decision names a file or test the gate cannot resolve and the cause is a gap in the grammar rather
