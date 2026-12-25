@@ -84,6 +84,11 @@ Judging whether a cited test *fails when the promised code changes* stays outsid
 
 ## Reevaluation trigger (mandatory, dated)
 
-When a decision names a file or test the gate cannot resolve and the cause is a gap in the grammar rather
-than a genuinely missing file; or when `runward-run`'s mutation leg grows to cover a declared deliverable end
-to end, at which point presence-and-citation may be subsumed by execution.
+Reopen if any of:
+- a decision names a file or test the gate cannot resolve and the cause is a gap in the grammar rather than a
+  genuinely missing file;
+- `runward-run`'s mutation leg grows to cover a declared deliverable end to end, at which point
+  presence-and-citation may be subsumed by execution.
+
+**Trigger set on**: 2026-12-25 · **Watched via**: a reported false red or a deliverable the pointer grammar
+cannot name, plus the `test/unit` corpus that pins the `**Delivers**` reading.
