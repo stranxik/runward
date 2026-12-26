@@ -10,7 +10,8 @@
  * change, so it cannot come out Rust-shaped.
  *
  * The types here are the contract. A second non-JavaScript language lands as one more plugin, one
- * change, without touching the family logic.
+ * change, without touching the family logic. Fields marked "JS/TS only" are the reference plugin's
+ * own facts; a plugin that does not have them omits them, and the families read them with a default.
  */
 
 /** The capabilities the boundary family judges, wherever they are reached. */
@@ -22,8 +23,15 @@ export interface PluginSymbol {
   exported: boolean;
 }
 
-/** What a module specifier names, for the boundary family. */
+/** What a module specifier names, for the boundary family. `alias` is JS/TS only. */
 export type PluginImportKind = "relative" | "absolute" | "builtin" | "alias" | "package";
+
+/** One name a file takes from a module. */
+export interface PluginImportName {
+  name: string;
+  /** JS/TS only: whether the name is imported as a type only (no runtime link). Rust omits it. */
+  type?: boolean;
+}
 
 /** One import a file makes: the specifier, the file it resolves to, the names it takes. */
 export interface PluginImport {
@@ -33,29 +41,28 @@ export interface PluginImport {
   target: string | null;
   /** The resolution attempts (the file and its guessed forms), for the "inside the core" judgment. */
   candidates: string[];
-  /** The names the file takes from the module (the last path segment for Rust `use a::b::c`), each
-   *  with whether it is imported as a type only (no runtime link). */
-  names: Array<{ name: string; type: boolean }>;
-  /** Whether the import is type-only: it binds no runtime value and links nothing. */
-  typeOnly: boolean;
+  /** The names the file takes from the module (the last path segment for Rust `use a::b::c`). */
+  names: PluginImportName[];
+  /** JS/TS only: whether the import is type-only: it binds no runtime value and links nothing. */
+  typeOnly?: boolean;
   /** 1-based line of the import, for findings. */
   line: number;
-  /** How the import is written, for the wording of a boundary finding. */
+  /** How the import is written, for the wording of a boundary finding. `require` is JS/TS (CommonJS). */
   how: "static" | "dynamic" | "require";
   /** What the specifier names. */
   kind: PluginImportKind;
-  /** The bare module name for `builtin` (`child_process`, `std::fs`) or the package name for `package`
+  /** The bare module name for `builtin` (`child_process`, `std::net`) or the package name for `package`
    *  (`zod`, `serde`). */
   module: string;
   /** For a builtin import that is itself a capability, which one: the boundary family skips it, the
-   *  capability family already said it. */
+   *  capability family already said it. The shared capability family sets it from the policy table. */
   capability: PluginCapability | null;
-  /** A builtin module that is a network module but is not read as opening it (a table of constants):
-   *  the boundary family's builtin refusal still honours a `network` allowance. */
-  networkModule: boolean;
+  /** JS/TS only: a builtin module that is a network module but is not read as opening it (a table of
+   *  constants): the boundary family's builtin refusal still honours a `network` allowance. */
+  networkModule?: boolean;
   /** How to name an external module this import reaches, for the wording of a boundary finding
    *  (`the Node.js built-in`, `the Rust standard library module`). */
-  externalLabel: string;
+  externalLabel?: string;
 }
 
 /** A capability signal the file opens. The family judges it against the allowances and the core. */
@@ -90,6 +97,17 @@ export interface PluginReExport {
   target: string | null;
 }
 
+/** One construction a reader does not settle, disclosed with a stable id the families can key on. */
+export interface PluginGap {
+  /** Stable id (`cfg-gated`, `macro-rules`, `unresolved-crate-import`, …). */
+  id: string;
+  /** What the reader did not settle, in the words a disclosure prints. */
+  what: string;
+}
+
+/** The checks the cited-symbol family runs over a cited symbol, per language. */
+export type SymbolCheck = "presence" | "placeholder" | "empty-body";
+
 /** The facts one file yields to the families. */
 export interface PluginFile {
   /** Project-relative path, `/`-separated. */
@@ -101,15 +119,16 @@ export interface PluginFile {
   /** Star re-exports, whose targets' exported names this file re-exports (the `default` name
    *  excluded, as JavaScript reads it). */
   reExports: PluginReExport[];
-  /** Files whose exported names this file re-exports whole (a JavaScript declaration file), the
+  /** JS/TS only: files whose exported names this file re-exports whole (a declaration file), the
    *  `default` name included. */
-  declarations: string[];
+  declarations?: string[];
   /** True when the file's exported set is not settled (CommonJS, a glob this reader cannot follow):
    *  the linkage family never refuses against it. */
   exportsOpen: boolean;
   /** The imports the file makes. */
   imports: PluginImport[];
-  /** The capability signals the file opens (none for a test). */
+  /** The capability signals the file opens (none for a test). The shared capability family fills
+   *  the ones it classifies from `imports` against the policy table. */
   capabilities: PluginCapabilitySignal[];
   /** Whether the file is a test, and the cases it declares. */
   test: boolean;
@@ -117,9 +136,9 @@ export interface PluginFile {
   /** Names present as code (identifiers outside comments and strings), or null when the plugin
    *  cannot say. */
   codeNames: Set<string> | null;
-  /** Whether the plugin read the file whole; false names what it left unread (a disclosure). */
-  read: boolean;
-  unread?: string;
+  /** What the reader did not settle. A file is wholly read exactly when this list is empty; every
+   *  gap is disclosed as its own `notAnalyzed` entry, never silently treated as read. */
+  gaps: PluginGap[];
 }
 
 /** What a plugin needs from the reading to produce facts: the tree, never a model. */
@@ -142,6 +161,10 @@ export interface LanguagePlugin {
   configExtensions: readonly string[];
   /** Whether a file, by its project-relative path, is a test of this language. */
   isTest(rel: string): boolean;
+  /** The cited-symbol checks this language's reader supports. `presence` is every plugin's; the
+   *  `placeholder` and `empty-body` heuristics are the reference plugin's and may be absent: the
+   *  family discloses what it skipped instead of silently claiming it checked. */
+  symbolChecks: readonly SymbolCheck[];
   /** Read one file's text into the facts the families judge. Deterministic and offline. */
   read(rel: string, text: string, ctx: PluginContext): PluginFile;
 }

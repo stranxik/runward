@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { analyzeDelivery } from "../../dist/lib/analyze.js";
+import { readRust } from "../../dist/lib/rust-reader.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLI = join(ROOT, "dist", "cli.js");
@@ -161,4 +162,182 @@ test("ADR-0133: a planted mismatch reddens: a .rs import of a name its target do
     assert.equal(finding.path, "code/rust/lib.rs");
     assert.equal(finding.line, 2);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** A `PluginContext` whose tree is the given files, for direct `readRust` parser tests. */
+const ctxFor = (files = {}) => ({ exists: (rel) => Object.hasOwn(files, rel), read: () => null });
+const exported = (f) => f.symbols.filter((s) => s.exported).map((s) => s.name);
+
+test("reads a real Rust test name, not the word `fn`", () => {
+  const f = readRust("src/lib.rs", "#[test]\nfn alpha() {}\n", ctxFor());
+  assert.deepEqual(f.tests.map((t) => t.name), ["alpha"]);
+});
+
+test("reads pub async/const/unsafe/extern fn names and exports them", () => {
+  const src = "pub async fn run() {}\npub const fn foo() {}\npub unsafe fn u() {}\npub extern \"C\" fn f() {}\n";
+  const f = readRust("src/lib.rs", src, ctxFor());
+  for (const n of ["run", "foo", "u", "f"]) assert.ok(exported(f).includes(n), `${n} exported: ${JSON.stringify(f.symbols)}`);
+});
+
+test("impl-block methods are not module exports", () => {
+  const f = readRust("src/lib.rs", "pub struct Foo;\nimpl Foo {\n  pub fn new() -> Foo { Foo }\n}\n", ctxFor());
+  assert.ok(!f.symbols.some((s) => s.name === "new"), JSON.stringify(f.symbols));
+  assert.ok(exported(f).includes("Foo"));
+});
+
+test("brace-group use: trailing comma, no comma, single-item, nested", () => {
+  let f = readRust("src/lib.rs", "use crate::domain::{triage, summary,};\n", ctxFor());
+  assert.deepEqual(f.imports[0].names.map((n) => n.name), ["triage", "summary"], "trailing comma");
+  f = readRust("src/lib.rs", "use crate::domain::{triage, summary};\n", ctxFor());
+  assert.deepEqual(f.imports[0].names.map((n) => n.name), ["triage", "summary"], "no trailing comma");
+  f = readRust("src/lib.rs", "use std::net::{TcpListener};\n", ctxFor());
+  assert.deepEqual(f.imports[0].names.map((n) => n.name), ["TcpListener"], "single item");
+  assert.equal(f.imports[0].module, "std::net");
+  f = readRust("src/lib.rs", "use crate::domain::{model::{A, B}, helper};\n", ctxFor());
+  assert.deepEqual(f.imports.map((i) => [i.spec, i.names.map((n) => n.name)]),
+    [["crate::domain::model", ["A", "B"]], ["crate::domain", ["helper"]]], "nested");
+  f = readRust("src/lib.rs", "use std::{env, process};\n", ctxFor());
+  assert.deepEqual(f.imports.map((i) => i.module), ["std::env", "std::process"]);
+});
+
+test("pub(crate)/pub(super)/pub(in …) use re-exports its names, and is not a star re-export", () => {
+  for (const vis of ["pub(crate)", "pub(super)", "pub(in crate::x)"]) {
+    const f = readRust("src/api.rs", `${vis} use crate::domain::triage;\n`, ctxFor());
+    assert.ok(f.symbols.some((s) => s.name === "triage" && s.exported), `${vis}: ${JSON.stringify(f.symbols)}`);
+    assert.deepEqual(f.reExports, [], `${vis} must not enter reExports`);
+  }
+});
+
+test("recognizes #[tokio::test] and reads #[ignore] as skipped", () => {
+  const f = readRust("tests/async_test.rs", "#[tokio::test]\n#[ignore]\nasync fn it_works() {}\n", ctxFor());
+  assert.deepEqual(f.tests.map((t) => ({ name: t.name, skipped: t.skipped })), [{ name: "it_works", skipped: true }]);
+});
+
+test("two cfg-gated files are both disclosed (no regex lastIndex leak)", () => {
+  const src = "#[cfg(feature = \"extra\")]\npub fn gated() {}\n";
+  const f1 = readRust("src/a.rs", src, ctxFor());
+  const f2 = readRust("src/b.rs", src, ctxFor());
+  assert.equal(f1.gaps.some((g) => g.id === "cfg-gated"), true, JSON.stringify(f1.gaps));
+  assert.equal(f2.gaps.some((g) => g.id === "cfg-gated"), true, JSON.stringify(f2.gaps));
+});
+
+test("a raw string with a backslash does not swallow the rest of the file", () => {
+  const src = 'pub fn g() -> bool { true }\nconst _S: &str = r"\\";\nuse std::net::TcpListener;\npub fn h() {}\n';
+  const f = readRust("src/lib.rs", src, ctxFor());
+  assert.ok(exported(f).includes("g") && exported(f).includes("h"), JSON.stringify(f.symbols));
+  assert.ok(f.imports.some((i) => i.module === "std::net"), JSON.stringify(f.imports));
+});
+
+test("a multi-line raw string keeps line numbers exact", () => {
+  const src = 'const _S: &str = r#"a\nb\nc"#;\nuse std::net::TcpListener;\npub fn h() {}\n';
+  const f = readRust("src/lib.rs", src, ctxFor());
+  assert.equal(f.imports.find((i) => i.module === "std::net")?.line, 4, JSON.stringify(f.imports));
+});
+
+test("an escaped newline in a normal string keeps line numbers exact", () => {
+  const src = 'const _S: &str = "a\\\nb";\nuse std::net::TcpListener;\npub fn h() {}\n';
+  const f = readRust("src/lib.rs", src, ctxFor());
+  assert.equal(f.imports.find((i) => i.module === "std::net")?.line, 3, JSON.stringify(f.imports));
+});
+
+test("use std::env/net/process; each opens its capability in the core", () => {
+  const cases = { env: "capability/environment", net: "capability/network", process: "capability/process-execution" };
+  for (const [mod, check] of Object.entries(cases)) {
+    const files = {
+      "runward/territory.md": core("code/src/**"),
+      "code/src/lib.rs": `use std::${mod};\npub fn f() {}\n`,
+    };
+    const r = delivery(files);
+    assert.deepEqual(at(r, "code/src/lib.rs"), [`${check}:1`], `std::${mod}: ${JSON.stringify(r.findings)}`);
+  }
+});
+
+test("fully-qualified std paths in a core file redden", () => {
+  const cases = [
+    ["std::net::TcpListener::bind", "capability/network"],
+    ["std::process::Command::new", "capability/process-execution"],
+    ["std::env::var", "capability/environment"],
+  ];
+  for (const [path, check] of cases) {
+    const files = {
+      "runward/territory.md": core("code/src/**"),
+      "code/src/lib.rs": `pub fn f() { ${path}("x"); }\n`,
+    };
+    const r = delivery(files);
+    assert.deepEqual(at(r, "code/src/lib.rs"), [`${check}:1`], `${path}: ${JSON.stringify(r.findings)}`);
+  }
+});
+
+test("nested crate::, module-only and use super:: paths resolve to their module files", () => {
+  const files = {
+    "runward/territory.md": core("code/src/**"),
+    "code/src/lib.rs": ["pub mod domain;", "pub mod a;", "pub mod helper;", "use crate::domain;", "pub fn run() -> bool { domain::triage(\"x\") }", ""].join("\n"),
+    "code/src/domain.rs": "use super::helper;\npub fn triage(text: &str) -> bool { helper::go(text) }\n",
+    "code/src/helper.rs": "pub fn go(text: &str) -> bool { !text.is_empty() }\n",
+    "code/src/a.rs": "pub mod b;\n",
+    "code/src/a/b.rs": "pub mod c;\npub fn other() -> bool { true }\n",
+    "code/src/a/b/c.rs": "use crate::a::b::other;\npub fn run() -> bool { other() }\n",
+  };
+  const r = delivery(files);
+  assert.deepEqual(r.findings, [], JSON.stringify(r.findings));
+  assert.ok(!r.notAnalyzed.some((n) => n.what.includes("mod declarations not resolved")));
+});
+
+test("inline #[cfg(test)] mod tests does not redden a core file", () => {
+  const files = {
+    "runward/territory.md": core("code/src/**"),
+    "code/src/lib.rs": "pub fn run() -> bool { true }\n#[cfg(test)]\nmod tests {\n  use std::net::TcpListener;\n  #[test]\n  fn it_works() {}\n}\n",
+  };
+  const r = delivery(files);
+  assert.deepEqual(r.findings, [], JSON.stringify(r.findings));
+});
+
+test("a pub use barrel feeds the exported set: a planted mismatch reddens", () => {
+  const files = {
+    "runward/territory.md": core("code/src/**"),
+    "code/src/lib.rs": "use crate::api::missing;\npub fn run() -> bool { true }\n",
+    "code/src/api.rs": "pub use crate::domain::triage;\n",
+    "code/src/domain.rs": "pub fn triage(text: &str) -> bool { !text.is_empty() }\n",
+  };
+  const r = delivery(files);
+  assert.deepEqual(at(r, "code/src/lib.rs"), ["linkage/import-not-exported:1"], JSON.stringify(r.findings));
+});
+
+test("Rust test cases are counted, and their bodies are disclosed as not read for test-integrity", () => {
+  const files = {
+    "runward/territory.md": core("code/src/**"),
+    "code/src/lib.rs": "pub fn run() -> bool { true }\n",
+    "code/tests/integration.rs": "#[test]\nfn it_works() {}\n",
+  };
+  const r = delivery(files);
+  assert.deepEqual(r.findings, [], JSON.stringify(r.findings));
+  assert.ok(r.notAnalyzed.some((n) => n.what.includes("test-integrity")), JSON.stringify(r.notAnalyzed));
+});
+
+test("nested use items link to their own module and public aliases name the re-export", () => {
+  const files = {
+    "runward/territory.md": core("code/src/**"),
+    "code/src/lib.rs": "pub mod api;\npub mod domain;\nuse crate::api::Shown;\n",
+    "code/src/api.rs": "pub(crate) use crate::domain::{model::{A as Shown, Missing}, helper};\n",
+    "code/src/domain.rs": "pub mod model;\npub fn helper() {}\n",
+    "code/src/domain/model.rs": "pub struct A;\n",
+  };
+  const r = delivery(files);
+  assert.deepEqual(at(r, "code/src/lib.rs"), []);
+  assert.deepEqual(at(r, "code/src/api.rs"), ["linkage/import-not-exported:1"]);
+});
+
+test("an out-of-line cfg(test) declaration does not hide production imports", () => {
+  const f = readRust("src/lib.rs", "#[cfg(test)] mod tests;\npub fn run() { std::env::var(\"X\"); }\n", ctxFor());
+  assert.ok(exported(f).includes("run"));
+  assert.deepEqual(f.imports.map((i) => i.module), ["std::env"]);
+});
+
+test("a delivered Cargo workspace is disclosed even when local file imports resolve", () => {
+  const r = delivery({
+    ...RUST,
+    "code/Cargo.toml": "[workspace]\nmembers = []\n",
+  });
+  assert.ok(r.notAnalyzed.some((n) => n.what.includes("workspace membership")
+    && n.examples.includes("code/Cargo.toml")), JSON.stringify(r.notAnalyzed));
 });

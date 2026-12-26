@@ -17,7 +17,7 @@ sit under one of them. Back-filled values come from those headings or from first
 the run that produced them; two entries are `not-recorded` because nobody wrote it down and guessing
 would be the fabrication this register exists to refuse.
 
-Read across the whole register, 211 entries, the mix is **119 `adversarial-audit`,
+Read across the whole register, 212 entries, the mix is **120 `adversarial-audit`,
 18 `mutation-instruction`, 24 `measurement`, 13 `while-reproducing`, 11 `existing-guard`,
 4 `declared`, 17 `operator-report`, 2 `not-recorded`, 1 `ci-os-leg`, 2 `conformance-corpus`**.
 That is not the shape most people expect, and it is the point of recording it: the gate
@@ -723,6 +723,12 @@ or shows a repository identity, and measured that day on a clone at `main@31e086
 | id | Defect | How you detect it | Workaround |
 |---|---|---|---|
 | RWD-2026-0211 | `affected-from=none` `fixed-in=not-applicable` `advisory=none:not-shipped` · **runward-fleet compared the repository a signature names after lower-casing it with Unicode rules, and accepted a dot segment in a declared repository.** `normRepo` (`packages/runward-fleet/src/trust.js`) applied `toLowerCase()` to a name it had not read: U+212A (the Kelvin sign) lower-cases to `k`, so a signed manifest naming `github.com/org/<U+212A>app` compared equal to the mission `github.com/org/kapp`, and with the key pinned for that mission the export was raised (measured: `raised: true` before, `signed-for-another-repository` after). The same reading took `github.com/org/app/.git` for `github.com/org/app`. Separately, the pattern that validated `missions[].repository` and `signers[].repositories[]` (`^[a-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`) accepted `github.com/../app`, `github.com/./app`, a host of dots (`../a/b`) and `github.com/org/.git`, which then read as the two-segment `github.com/org`. No wrong raise is reachable through a real repository: no forge lets a name carry U+212A, the signer must already be pinned for the mission, and the package put the identity in no address. It is filed because a trust comparison (a repository cannot sign for another, ADR-0093 decision 8) rested on a fold and a pattern nobody had read against those inputs. `class` = `unguarded`, `effect` = `exit-code`: the cell a signature raises decides `machine-established`. `affected-from` = none: runward-fleet was never published. `advisory=none:not-shipped`. `found-by` = `measurement`. | Fixed in the tree before any release (ADR-0130): one grammar reads every identity before anything is folded, the fold is ASCII, equality is decided on canonical identities only, and a name outside the grammar is equal to no repository. Pinned by `test/unit/fleet-repository.test.js`: the Kelvin sign against the repository it folds into, with the same repository in another case as its positive control, and 49 planted identities each refused beside an accepted neighbour. | None needed: no release carries it. |
+
+## What the first Rust reader misread, found 2026-12-26 in review of ADR-0133
+
+| ID | Defect | Fix | Workaround |
+|---|---|---|---|
+| RWD-2026-0212 | `affected-from=none` `fixed-in=unreleased` `advisory=none:not-shipped` · The first Rust reader lost names from grouped imports, misread some public declarations and test names, and missed capabilities reached by qualified paths. Valid links could be refused and missing links could pass. `found-by` = `adversarial-audit`. | Corrected before release. `test/unit/analyze-rust.test.js` covers the reported spellings and verifies that a missing name in a nested import is still refused. | None needed: no release carries it. |
 
 ## Declared, and not fixable inside the repository
 

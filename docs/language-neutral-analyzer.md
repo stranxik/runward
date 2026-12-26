@@ -64,8 +64,8 @@ without the mutation fact, and says so, exactly as ADR-0119 decision 2 already s
 ## How `scope.other` and `notAnalyzed` change
 
 Today every non-JS/TS language lands in `scope.other: Map<string, string[]>`, and two disclosures name it:
-`"${language} source (the policy reads JavaScript and TypeScript)"` and `"domain-core files in a language
-the policy does not read: their boundary is not checked"` (lines 2656-2661 of `analyze.ts`).
+`"${language} source (no language plugin reads it)"` and `"domain-core files in a language
+the policy does not read: their boundary is not checked"` (lines 2814-2818 of `analyze.ts`).
 
 With the seam:
 

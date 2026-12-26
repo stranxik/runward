@@ -857,7 +857,7 @@ function readJavaScript(rel: string, text: string, ctx: PluginContext, policy: A
     if (opensNet && !test) capabilities.push({ capability: "network", line: at(imp.index), what: "", spec: imp.spec, module: mk.name, how: imp.how === "static" ? "static" : imp.how === "dynamic" ? "dynamic" : "require", typeOnly: imp.typeOnly });
     pluginImports.push({
       spec: imp.spec,
-      target: r ? r.candidates.find((c) => ctx.exists(c)) ?? r.path : null,
+      target: r ? r.candidates.find((c) => ctx.exists(c)) ?? null : null,
       candidates: r ? r.candidates : [],
       names: mk.kind === "relative" ? (importedNames(m.code, imp.index) ?? []).map((n) => ({ name: n.name, type: n.type })) : [],
       typeOnly: imp.typeOnly,
@@ -897,7 +897,7 @@ function readJavaScript(rel: string, text: string, ctx: PluginContext, policy: A
 
   return {
     rel, text, symbols, reExports, declarations, exportsOpen: ef.open !== null || commonJsExt, imports: pluginImports, capabilities,
-    test, tests, codeNames, read: true,
+    test, tests, codeNames, gaps: [],
     js: { file: { rel, abs: "", ext: extOf(rel), size: text.length }, src: text, m, imports, test },
   };
 }
@@ -909,6 +909,7 @@ function javascriptPlugin(policy: AnalysisPolicy): LanguagePlugin {
     sourceExtensions: [...policy.analysedExtensions],
     configExtensions: [],
     isTest: (rel) => jsIsTest(rel, policy),
+    symbolChecks: ["presence", "placeholder", "empty-body"],
     read: (rel, text, ctx) => readJavaScript(rel, text, ctx, policy),
   };
 }
@@ -932,7 +933,7 @@ function pluginMaps(plugins: LanguagePlugin[]): { sourceOwners: Map<string, Lang
 
 // ── The scope: which files are read ──────────────────────────────────────────────────────────────
 
-interface ScopeFile { rel: string; abs: string; ext: string; size: number; plugin: LanguagePlugin }
+interface ScopeFile { rel: string; abs: string; ext: string; size: number; plugin?: LanguagePlugin }
 interface Scope {
   analysed: ScopeFile[];
   config: ScopeFile[];
@@ -1013,7 +1014,8 @@ function walkScope(root: string, policy: AnalysisPolicy, allow: Allowances, plug
         try { buf = readFileSync(abs); } catch { buf = Buffer.alloc(0); }
         if (buf.length > 0 && isRunwardStatement(buf)) continue;
       }
-      (sourcePlugin !== undefined ? scope.analysed : scope.config).push({ rel, abs, ext, size, plugin: sourcePlugin! });
+      if (sourcePlugin !== undefined) scope.analysed.push({ rel, abs, ext, size, plugin: sourcePlugin });
+      else scope.config.push({ rel, abs, ext, size });
     }
   };
   visit(root, "");
@@ -2402,8 +2404,10 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
       if (!file) { factsByRel.set(rel, null); return null; }
       let text: string;
       try { text = readFileSync(file.abs, "utf8"); } catch { factsByRel.set(rel, null); return null; }
+      const plugin = file.plugin;
+      if (!plugin) { factsByRel.set(rel, null); return null; }
       factsByRel.set(rel, null); // a file being read resolves to nothing: no cycle
-      const facts = file.plugin.read(rel, text, ctx);
+      const facts = plugin.read(rel, text, ctx);
       factsByRel.set(rel, facts);
       return facts;
     },
@@ -2418,6 +2422,23 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
   reading.files.analysed = texts.length;
   reading.files.tests = texts.filter((t) => t.test).length;
   reading.files.config = scope.config.length;
+
+  // ADR-0133: the shared capability family classifies a plugin's builtin/package imports against the
+  // policy table (the plugin supplies the module path, the family judges it), and announces each
+  // capability as a signal so the families below read it exactly as the reference plugin's own.
+  const pluginByRel = new Map(scope.analysed.map((f) => [f.rel, f.plugin]));
+  for (const t of texts) {
+    if ("js" in t) continue; // the reference plugin classifies its own, from the policy lists
+    const plugin = pluginByRel.get(t.rel);
+    const table = plugin ? policy.languageCapabilities[plugin.id] : undefined;
+    if (!table) continue;
+    for (const imp of t.imports) {
+      const cap = table[imp.module];
+      if (!cap) continue;
+      imp.capability = cap;
+      if (!t.test) t.capabilities.push({ capability: cap, line: imp.line, what: "", spec: imp.module, module: imp.module, how: imp.how });
+    }
+  }
 
   const kindWordOf = (typeOnly: boolean, how: "static" | "dynamic" | "require"): string =>
     typeOnly ? "type-only import" : how === "static" ? "import" : how === "dynamic" ? "dynamic import" : "require call";
@@ -2462,11 +2483,12 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
         }
       }
       for (const imp of t.imports) {
-        const kindWord = kindWordOf(imp.typeOnly, imp.how);
+        const kindWord = kindWordOf(imp.typeOnly ?? false, imp.how);
         if (imp.kind === "relative") {
-          const inside = imp.target !== null && imp.candidates.some((c) => core.has(c));
+          const inside = imp.candidates.some((c) => core.has(c));
+          const importPath = imp.target ?? imp.candidates[0];
           if (!inside) finding({ family: "boundary", check: "core-import-outside", path: rel, line: imp.line,
-            message: `${kindWord} of \`${imp.spec}\`${imp.target ? ` (${imp.target})` : " (outside the project)"}, which is outside the declared domain core (${via ?? "runward/territory.md"} binds this file to it)` });
+            message: `${kindWord} of \`${imp.spec}\`${importPath ? ` (${importPath})` : " (outside the project)"}, which is outside the declared domain core (${via ?? "runward/territory.md"} binds this file to it)` });
         } else if (imp.kind === "absolute") {
           finding({ family: "boundary", check: "core-import-outside", path: rel, line: imp.line,
             message: `${kindWord} of the absolute path \`${imp.spec}\` from the declared domain core (${via ?? "runward/territory.md"})` });
@@ -2533,10 +2555,14 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
     return s;
   };
   for (const t of texts) scanSecrets(t.rel, t.text, { lineStarts: lineStartsOf(t.text) });
+  const cargoWorkspaces: string[] = [];
   for (const c of scope.config) {
     let text: string;
     try { text = readFileSync(c.abs, "utf8"); } catch { continue; }
     scanSecrets(c.rel, text, { lineStarts: lineStartsOf(text) });
+    if (/(?:^|\/)Cargo\.toml$/.test(c.rel) && /^\s*\[workspace(?:\.[^\]]+)?\]/m.test(text)) {
+      cargoWorkspaces.push(c.rel);
+    }
   }
 
   // Test integrity, read from the test sources, never run. The census of declared case names is read
@@ -2633,6 +2659,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
 
   // Cited symbols: carried by code, and not a placeholder constant.
   const seen = new Set<string>();
+  const missingChecks = new Map<string, { language: string; missing: Set<string>; files: Set<string> }>();
   const { sourceOwners, configOwners } = pluginMaps(plugins);
   const unreadExtension = (ext: string): boolean =>
     !sourceOwners.has(ext) && !configOwners.has(ext) && !policy.configExtensions.includes(ext) && policy.otherLanguages[ext] !== undefined;
@@ -2676,8 +2703,21 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
           continue;
         }
         if (/^[A-Z][A-Z0-9_]*$/.test(p.symbol)) continue; // a constant named as one is evidence by its value
-        // The placeholder heuristics are the reference plugin's own: they read JavaScript declarations.
-        if (!("js" in t)) continue;
+        // The placeholder and empty-body heuristics are the reference plugin's own. A plugin that does
+        // not declare them is disclosed, never silently skipped.
+        if (!("js" in t)) {
+          const plugin = pluginByRel.get(rel);
+          const missing = plugin
+            ? (["placeholder", "empty-body"] as const).filter((c) => !plugin.symbolChecks.includes(c))
+            : ["placeholder", "empty-body"];
+          if (missing.length > 0) {
+            const rec = missingChecks.get(plugin?.id ?? "other") ?? { language: plugin?.language ?? "the language", missing: new Set<string>(), files: new Set<string>() };
+            for (const c of missing) rec.missing.add(c);
+            rec.files.add(rel);
+            missingChecks.set(plugin?.id ?? "other", rec);
+          }
+          continue;
+        }
         const jt = (t as JsPluginFile).js;
         const esc = p.symbol.replace(RE_SPECIAL, "\\$&");
         const stubRe = new RegExp(`(?<![\\w$.])(?:const|let|var)\\s+${esc}\\s*(?::[^=;\\n]{1,200})?=\\s*(-?0(?:\\.0+)?|null|undefined|void\\s+0|"\\s*"|'\\s*'|\`\\s*\`|\\{\\s*\\}|\\[\\s*\\])\\s*(?:;|,|\\n|$)`, "gm");
@@ -2735,7 +2775,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
       const f = factsByRel.get(rel);
       if (!f || f.exportsOpen) return null;
       const out = new Set(f.symbols.filter((s) => s.exported).map((s) => s.name));
-      for (const d of f.declarations) {
+      for (const d of f.declarations ?? []) {
         if (seen.has(d)) return null;
         const sub = exportSet(d, new Set([...seen, d]));
         if (sub === null) return null;
@@ -2779,24 +2819,32 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
   }
 
   // Disclosures: what the reading did not cover.
+  if (cargoWorkspaces.length > 0) reading.notAnalyzed.push({
+    what: "Rust workspace membership and manifest-driven module resolution",
+    files: cargoWorkspaces.length, examples: cargoWorkspaces.slice(0, 3),
+  });
   for (const [language, files] of [...scope.other.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     reading.notAnalyzed.push({ what: `${language} source (no language plugin reads it)`, files: files.length, examples: files.slice(0, 3) });
   }
   const coreOther = [...scope.other.values()].flat().filter((p) => core.has(p));
   if (coreOther.length > 0) reading.notAnalyzed.push({ what: "domain-core files in a language the policy does not read: their boundary is not checked", files: coreOther.length, examples: coreOther.slice(0, 3) });
-  const partiallyRead = texts.filter((t) => !t.read);
-  if (partiallyRead.length > 0) {
-    const reasons = new Map<string, string[]>();
-    for (const t of partiallyRead) {
-      const r = t.unread ?? "parts this reading does not settle";
-      const list = reasons.get(r) ?? [];
-      list.push(t.rel);
-      reasons.set(r, list);
-    }
-    for (const [why, files] of [...reasons.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      reading.notAnalyzed.push({ what: `${why}: not wholly read (the files stay disclosed, never silently treated as read)`, files: files.length, examples: files.slice(0, 3) });
+  // One disclosure per gap id: every construction a reader did not settle is named, never silently read.
+  const gaps = new Map<string, { what: string; files: string[] }>();
+  for (const t of texts) {
+    for (const g of t.gaps) {
+      const e = gaps.get(g.id) ?? { what: g.what, files: [] };
+      e.files.push(t.rel);
+      gaps.set(g.id, e);
     }
   }
+  for (const [, e] of [...gaps.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    reading.notAnalyzed.push({ what: `${e.what}: not wholly read (the files stay disclosed, never silently treated as read)`, files: e.files.length, examples: e.files.slice(0, 3) });
+  }
+  for (const [, rec] of missingChecks) {
+    reading.notAnalyzed.push({ what: `${rec.language} symbols: presence only (the ${[...rec.missing].sort().join(" and ")} checks do not apply)`, files: rec.files.size, examples: [...rec.files].slice(0, 3) });
+  }
+  const pluginTestFiles = texts.filter((t) => !("js" in t) && t.tests.length > 0);
+  if (pluginTestFiles.length > 0) reading.notAnalyzed.push({ what: "test-integrity: tests declared in a language whose assertion heuristics the family does not read (their cases are counted, their bodies are not)", files: pluginTestFiles.length, examples: pluginTestFiles.slice(0, 3).map((t) => t.rel) });
   if (unreadCases.length > 0) reading.notAnalyzed.push({ what: "test cases nested past the reading's budget (their bodies, counted over the file, past sixteen times its size): not read", files: unreadCases.length, examples: unreadCases.slice(0, 3) });
   if (scope.tooLarge.length > 0) reading.notAnalyzed.push({ what: `files over the policy's size limit (${policy.maxFileBytes} bytes)`, files: scope.tooLarge.length, examples: scope.tooLarge.slice(0, 3) });
   if (scope.links.length > 0) reading.notAnalyzed.push({ what: "symbolic links, never followed (the reading stays inside the tree)", files: scope.links.length, examples: scope.links.slice(0, 3) });
