@@ -1,7 +1,8 @@
-# Scheduled watch for dated external facts (ADR-0032).
+# Scheduled watch for dated external facts (ADR-0032, extended by ADR-0132).
 #
 # runward pins facts that live outside the repo and drift on their own clock: the OSCAL schema
-# version (NIST ships new releases), and dated regulatory milestones (EU AI Act, FedRAMP). An
+# version (NIST ships new releases), dated regulatory milestones (EU AI Act, FedRAMP), and the OWASP
+# Agentic Top 10 edition (ASI01-ASI10, ADR-0009's risk grammar). An
 # internal drift guard compares repo-to-doc; it can never notice the pinned value fell behind the
 # world. This job closes that gap WITHOUT putting a clock in the deterministic gate: it runs on a
 # schedule, OUTSIDE the gate, with network, and it never fails the build — it opens (or refreshes)
@@ -146,6 +147,35 @@ jobs:
               findings="${findings}- **$(jq -r '.label // .regime' "$f")** (\`${f}\`): the source now serves \`${newest}\`, this sheet was written against \`${seen}\`. The text MOVED. Read the consolidated version, then ship a NEW versioned regime file (never edit a shipped one, ADR-0022). This check does not wait for \`reviewBy\`.\n"
             fi
           done
+
+          # 4) OWASP Agentic Top 10 edition, pinned in src/lib/compliance.ts as ASI_CATALOG (ADR-0132).
+          #    ADR-0009 makes ASI01-ASI10 the gate's risk grammar, so a revised taxonomy would silently
+          #    stale the 64 rules' `asi:` mapping. The pinned URL encodes the edition year (the `for-YYYY`
+          #    slug). OWASP serves no machine-readable edition index (its /resource/ index 404s), and the
+          #    category names/count/order live only in a downloadable document behind a "no-access" gate,
+          #    never in the page HTML. So this is an edition probe, not a list comparison: it fetches
+          #    ASI_CATALOG and reads the edition slug the page declares (og:url / canonical, `for-YYYY`)
+          #    plus the cover asset's revision marker (og:image, `YYYY-MM.X` such as 2026-12.6). A newer
+          #    edition year than the pin is a source-drift finding. A category rename or renumbering is
+          #    not readable from the page; it surfaces here as the edition marker moving when OWASP
+          #    republishes, and the list itself (ASI_LABELS) is re-mapped only by a human, never this job.
+          asi_catalog="$(sed -n 's/.*ASI_CATALOG = "\([^"]*\)".*/\1/p' src/lib/compliance.ts | head -n1)"
+          pinned_edition="$(printf '%s' "$asi_catalog" | grep -oE 'for-20[0-9]{2}' | head -n1 | sed 's/for-//' || true)"
+          owasp_body="$(curl -sL --max-time 30 "$asi_catalog" || true)"
+          if [ -z "$owasp_body" ]; then
+            findings="${findings}- **OWASP Agentic Top 10** (\`ASI_CATALOG\`): could not read \`${asi_catalog}\`. Not a finding about the taxonomy: a finding about the watch. Check the source by hand.\n"
+          elif [ -z "$pinned_edition" ]; then
+            findings="${findings}- **OWASP Agentic Top 10** (\`ASI_CATALOG\`): the pin carries no \`for-YYYY\` edition slug. Check the pin.\n"
+          else
+            served="$(printf '%s' "$owasp_body" | grep -oE 'for-20[0-9]{2}' | sort -u | tail -n1 | sed 's/for-//' || true)"
+            cover="$(printf '%s' "$owasp_body" | grep -oE '20[0-9]{2}-[0-9]{1,2}\.[0-9]+' | sort -u | tail -n1 || true)"
+            echo "OWASP: pinned=for-${pinned_edition} served=for-${served} cover=${cover}"
+            if [ -z "$served" ]; then
+              findings="${findings}- **OWASP Agentic Top 10** (\`ASI_CATALOG\`): could not read a \`for-YYYY\` edition marker on \`${asi_catalog}\`. The source changed structure (ADR-0132 reevaluation trigger). Check the watch.\n"
+            elif [[ "$served" > "$pinned_edition" ]]; then
+              findings="${findings}- **OWASP Agentic Top 10** (ASI01-ASI10, the gate's risk grammar, ADR-0009): the source now serves edition \`for-${served}\` (cover \`${cover}\`), pinned \`for-${pinned_edition}\`. Probe: the \`for-YYYY\` slug and the \`YYYY-MM.X\` cover marker on \`${asi_catalog}\`; a category rename or renumbering is not readable from the page, so it surfaces as this edition marker moving. Response: re-map the \`asi:\` fields of the 64 rules to the revised taxonomy and re-pin \`ASI_CATALOG\` in \`src/lib/compliance.ts\` (ADR-0009). Re-mapping is a deliberate, ADR-traced human decision, never this job.\n"
+            fi
+          fi
 
           if [ -z "$findings" ]; then
             echo "has_drift=false" >> "$GITHUB_OUTPUT"

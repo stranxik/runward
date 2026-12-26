@@ -156,6 +156,19 @@ test("posture: dated external facts are watched out-of-band (ADR-0032)", () => {
   );
 });
 
+test("posture: the OWASP Agentic Top 10 edition is watched (ADR-0132)", () => {
+  // ADR-0009 makes ASI01-ASI10 the gate's risk grammar; ADR-0132 makes the dated-facts watch track the
+  // OWASP edition so a revised taxonomy surfaces as a triageable issue instead of silently staling the
+  // 64 rules' `asi:` mapping. The probe is the `for-YYYY` edition slug plus the `YYYY-MM.X` cover marker
+  // (the category names/order are not readable from the page, so a rename surfaces as the marker moving).
+  const wf = read(".github/workflows/watch-external-facts.yml");
+  assert.match(wf, /ASI_CATALOG/, "the watch reads the pinned ASI_CATALOG from src/lib/compliance.ts");
+  assert.match(wf, /for-20\[0-9\]\{2\}/, "the probe matches the `for-YYYY` edition slug");
+  assert.match(wf, /20\[0-9\]\{2\}-\[0-9\]\{1,2\}/, "the probe matches the `YYYY-MM.X` cover marker");
+  assert.match(wf, /re-map the .*asi:/, "the finding names re-mapping the `asi:` fields of the 64 rules");
+  assert.match(wf, /re-pin .*ASI_CATALOG/, "the finding names re-pinning ASI_CATALOG");
+});
+
 test("posture: CodeQL scans the sources and the workflows on push, pull request and schedule", () => {
   // The sheet's "Continuous posture" row claims all three triggers and both languages; a dropped
   // trigger or language would leave the row true in name and false in coverage.
