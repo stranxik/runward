@@ -131,6 +131,34 @@
 	<testcase name="a CommonJS file is never refused: its exports are not settled, and the reading says so" classname="test"/>
 	<testcase name="linkage reads the delivered tree only (ADR-0113 decision 5): an ignored declaration file is not read" classname="test"/>
 	<testcase name="the export reading stays linear on a file built to make it quadratic" classname="test"/>
+	<testcase name="ADR-0133: a Rust file joins the analysed set and leaves the unread disclosure, with its imports and exports read" classname="test"/>
+	<testcase name="ADR-0133: a .rs import of a name its target does not export reddens (linkage, not a presence check)" classname="test"/>
+	<testcase name="ADR-0133: a core .rs module importing a capability outside the boundary reddens (the network)" classname="test"/>
+	<testcase name="ADR-0133: a cited symbol in a .rs file is re-derived from the exported set" classname="test"/>
+	<testcase name="ADR-0133: a cited symbol carried only by a string is not carried by code" classname="test"/>
+	<testcase name="ADR-0133: `#[cfg(…)]` feature-gated items are disclosed, never silently read" classname="test"/>
+	<testcase name="ADR-0133: a language no plugin covers still reads the fallback line and meets mechanical, unchanged" classname="test"/>
+	<testcase name="ADR-0133: a Rust domain-core reaches re-derived under the lock and under --require, exit 0, re-deriving a cited symbol and an import linkage" classname="test"/>
+	<testcase name="ADR-0133: a planted mismatch reddens: a .rs import of a name its target does not export" classname="test"/>
+	<testcase name="reads a real Rust test name, not the word `fn`" classname="test"/>
+	<testcase name="reads pub async/const/unsafe/extern fn names and exports them" classname="test"/>
+	<testcase name="impl-block methods are not module exports" classname="test"/>
+	<testcase name="brace-group use: trailing comma, no comma, single-item, nested" classname="test"/>
+	<testcase name="pub(crate)/pub(super)/pub(in …) use re-exports its names, and is not a star re-export" classname="test"/>
+	<testcase name="recognizes #[tokio::test] and reads #[ignore] as skipped" classname="test"/>
+	<testcase name="two cfg-gated files are both disclosed (no regex lastIndex leak)" classname="test"/>
+	<testcase name="a raw string with a backslash does not swallow the rest of the file" classname="test"/>
+	<testcase name="a multi-line raw string keeps line numbers exact" classname="test"/>
+	<testcase name="an escaped newline in a normal string keeps line numbers exact" classname="test"/>
+	<testcase name="use std::env/net/process; each opens its capability in the core" classname="test"/>
+	<testcase name="fully-qualified std paths in a core file redden" classname="test"/>
+	<testcase name="nested crate::, module-only and use super:: paths resolve to their module files" classname="test"/>
+	<testcase name="inline #[cfg(test)] mod tests does not redden a core file" classname="test"/>
+	<testcase name="a pub use barrel feeds the exported set: a planted mismatch reddens" classname="test"/>
+	<testcase name="Rust test cases are counted, and their bodies are disclosed as not read for test-integrity" classname="test"/>
+	<testcase name="nested use items link to their own module and public aliases name the re-export" classname="test"/>
+	<testcase name="an out-of-line cfg(test) declaration does not hide production imports" classname="test"/>
+	<testcase name="a delivered Cargo workspace is disclosed even when local file imports resolve" classname="test"/>
 	<testcase name="masking keeps every offset and newline, and blanks comments and literal contents only" classname="test"/>
 	<testcase name="a template literal: its text is blanked, the code of its substitutions stays readable" classname="test"/>
 	<testcase name="a slash is a regular expression after an operator or a keyword, a division after a value" classname="test"/>
@@ -2357,9 +2385,9 @@
 	<testcase name="a path that escapes the judged tree makes the contract malformed and is never followed" classname="test"/>
 	<testcase name="the produces↔gate join breaks both ways, by descriptor — and stays silent before any contract exists" classname="test"/>
 	<testcase name="the control kinds are exactly the shipped strict adapters — the closed list the ADR names" classname="test"/>
-	<!-- tests 2353 -->
+	<!-- tests 2381 -->
 	<!-- suites 0 -->
-	<!-- pass 2352 -->
+	<!-- pass 2380 -->
 	<!-- fail 0 -->
 	<!-- cancelled 0 -->
 	<!-- skipped 1 -->
