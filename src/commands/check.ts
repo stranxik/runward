@@ -507,6 +507,13 @@ export async function checkCommand(opts: { path?: string; strict?: boolean; hook
       }
       log("  " + c.darkGray("ratify each: write the real why + a re-evaluation trigger and set Status: accepted (rename DRAFT→ADR), or set Status: rejected and keep the file (a deleted DRAFT is re-proposed by the next --mine). A hypothesis is not a decision."));
     }
+    // ADR-0131: a decision that declares what it delivers must deliver it, or the run names the promise.
+    if (verdict.declaredDeliverables.length > 0) {
+      log(section("Declared deliverables (--strict, runward ADR-0131)"));
+      for (const v of verdict.declaredDeliverables) {
+        log(`  ${c.error("✗")} ${c.white(v.id)}${c.darkGray(" — " + v.problem)}`);
+      }
+    }
     // ADR-0118: the delivered code read against what the mission declares, only under its pinned policy.
     if (verdict.analysis) {
       log(section("Delivered code (--strict, built-in analyzers)"));
@@ -799,13 +806,14 @@ export async function checkCommand(opts: { path?: string; strict?: boolean; hook
     }
     if (verdict.seal.present) for (const v of verdict.seal.violations) why.push(`evidence seal · ${v.rule} — ${v.problem}`);
     for (const u of verdict.unratified) why.push(`runward/adr/${u.file} — ${u.reason}`);
+    for (const v of verdict.declaredDeliverables) why.push(`${v.id} — ${v.problem}`);
     for (const u of verdict.regulated.unbound) why.push(`${u.deliverable} · ${u.rule} — decided, no ratification bound to its content (regulated tier)`);
     for (const g of verdict.delegation?.gaps ?? []) why.push(`delegation charter — ${g.problem}`);
     for (const f of verdict.analysis?.findings ?? []) why.push(`${f.path}${f.line ? `:${f.line}` : ""} — ${f.message} (${f.family})`);
     // The corpus and the workflow contracts are named by kind in their own sections above; they are
     // repeated by kind, so no cause the summary counts is left out of this block.
     const b = verdict.strictBreakdown;
-    const others = verdictSummaryParts({ ...verdict, gaps: 0, strictBreakdown: { ...b, conformance: 0, proposed: 0, seal: 0, unratified: 0, unboundRows: 0, charter: 0, analysis: 0 } });
+    const others = verdictSummaryParts({ ...verdict, gaps: 0, strictBreakdown: { ...b, conformance: 0, proposed: 0, seal: 0, unratified: 0, unboundRows: 0, charter: 0, analysis: 0, declaredDeliverables: 0 } });
     for (const part of others) why.push(`${part} (named above)`);
     for (const h of hooksFailedList) why.push(`hook (${h.phase}) failed: ${h.command}`);
     if (hooksCfg?.state === "invalid") why.push("runward/hooks.json is malformed, no hook ran");

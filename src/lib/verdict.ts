@@ -25,8 +25,8 @@
 import { join } from "node:path";
 import { analyze, THROUGH_PHASE_IDS, type GapReport, type ArtifactState, type InProgressCause } from "./mission.js";
 import {
-  conformance, driftReport, unratifiedAdrs, ruleSignatures, ratificationLedger, ratificationRows, unboundRatifications, charterActGaps, missionSample, GATED_DELIVERABLES,
-  type Violation, type UnboundCause, type RatificationLedger, type RatificationRow, type CharterGap,
+  conformance, driftReport, unratifiedAdrs, ruleSignatures, ratificationLedger, ratificationRows, unboundRatifications, charterActGaps, missionSample, GATED_DELIVERABLES, deliverablesReport,
+  type Violation, type UnboundCause, type RatificationLedger, type RatificationRow, type CharterGap, type DeclaredDeliverableGap,
 } from "./conformance.js";
 import { readCharter, assuranceReading, CHARTER_FILE, DELEGATION_STAGE1_BANNER, CHARTER_BANNER, type ActClass, type AssuranceReading } from "./delegation.js";
 import { SAMPLE_BANNER, RANDOMNESS_DECLARED, unsampledLine, type SampleState, type SampleStatus } from "./delegation-sample.js";
@@ -84,7 +84,10 @@ export interface Verdict {
     charter: number;
     /** ADR-0118: the built-in analyzers' findings on the delivered code. Present only when the mission
      *  pins an analysis policy (and the run is strict), so every other mission's object keeps its keys. */
-    analysis?: number };
+    analysis?: number;
+    /** ADR-0131: decisions whose `**Delivers**` pointers are missing or uncited, counted under strict.
+     *  Present only when at least one decision carries the label, so a run without one keeps its keys. */
+    declaredDeliverables?: number };
   /** ADR-0088 decision 5: the delegation charter as the gate read it, or null when the mission has
    *  none (and then nothing else in this verdict changes). Read with or without --strict, because
    *  its banner is a disclosure every surface prints; `gaps` is a strict reading and is absent
@@ -129,6 +132,9 @@ export interface Verdict {
   breakdown: ReturnType<typeof evidenceBreakdown>;
   seal: ReturnType<typeof verifyEvidenceLock>;
   unratified: ReturnType<typeof unratifiedAdrs>;
+  /** ADR-0131: the declared deliverables a decision promised and did not deliver, one gap per
+   *  undelivered promise. Empty without --strict or without any `**Delivers**` decision. */
+  declaredDeliverables: DeclaredDeliverableGap[];
   /** CRITICAL/HIGH rules in the corpus, and how many the gate actually demands. */
   criticalScope: { total: number; mapped: number; unmapped: string[] };
   /**
@@ -433,6 +439,7 @@ export function verdictSummaryParts(v: Verdict): string[] {
   if (b.unboundRows) parts.push(`${b.unboundRows} decided row(s) not ratified (regulated tier)`);
   if (b.charter) parts.push(`${b.charter} delegation-charter gap(s)`);
   if (b.analysis) parts.push(`${b.analysis} delivered-code finding(s) (built-in analyzers)`);
+  if (b.declaredDeliverables) parts.push(`${b.declaredDeliverables} declared deliverable(s) missing`);
   const wc = v.workflowContract;
   const wcBreaks = wc.malformed.length + wc.joinBreaks.length + wc.unmetRequires.length;
   if (wc.gating && wcBreaks) parts.push(`${wcBreaks} workflow-contract break(s)`);
@@ -490,6 +497,7 @@ export function computeVerdict(mission: string, opts: VerdictOptions = {}): Verd
   let unratified: Verdict["unratified"] = [];
   let criticalScope: Verdict["criticalScope"] = { total: 0, mapped: 0, unmapped: [] };
   let analysis: AnalysisReading | null = null;
+  let declaredDeliverables: DeclaredDeliverableGap[] = [];
 
   if (opts.strict) {
     const g = judgeGated(mission, throughIndex);
@@ -540,6 +548,16 @@ export function computeVerdict(mission: string, opts: VerdictOptions = {}): Verd
     unratified = unratifiedAdrs(mission);
     strictGaps += unratified.length;
     strictBreakdown.unratified += unratified.length;
+
+    // ADR-0131: a decision that names what it delivers must deliver it. Presence resolves every
+    // `**Delivers**` pointer (project-relative); citation requires every `test:` name to appear on an
+    // applied row. One `deliverable-missing` gap per undelivered promise, refused, exit 1. Opt-in: a
+    // mission with no such decision keeps its counts and its payload.
+    declaredDeliverables = deliverablesReport(mission);
+    if (declaredDeliverables.length > 0) {
+      strictGaps += declaredDeliverables.length;
+      strictBreakdown.declaredDeliverables = declaredDeliverables.length;
+    }
 
     // ADR-0080, part 1: under the mission's regulated opt-in, a decided row counts only when a
     // ratification binds to its current content. A record, not a proof of the gesture.
@@ -658,7 +676,7 @@ export function computeVerdict(mission: string, opts: VerdictOptions = {}): Verd
 
   return {
     report, deliverables: rows, gaps, strictGaps, strictBreakdown, checked, gated, ratification, ratificationRows: ratificationByRow, regulated, requiresUnmet, prosePointers, committedJUnit, delegation,
-    corpus, breakdown, seal, unratified, criticalScope,
+    corpus, breakdown, seal, unratified, declaredDeliverables, criticalScope,
     workflowContract, analysis,
     through: opts.through ?? null, horizon, deferredGaps,
     require, levels,

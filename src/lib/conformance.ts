@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { resolveEvidencePath } from "./evidence.js";
+import { resolveEvidencePath, parseEvidencePointers, type EvidencePointer } from "./evidence.js";
 import { join, dirname, relative, sep } from "node:path";
 import { TEMPLATES } from "./paths.js";
 import { EXPECTED_MAPPED, ADR_MIN_CHARS } from "./constants.js";
@@ -466,6 +466,103 @@ export function declaredUncarriableNatures(missionDir: string): Map<string, stri
       // ADR-0115: one answer to "is this a decision?", the one a deviated row's ADR is held to.
       if (locateAdr(missionDir, id).abs !== join(dir, name) || adrDecision(missionDir, id) !== null) continue;
       if (!out.has(line[1].toLowerCase())) out.set(line[1].toLowerCase(), id);
+    }
+  }
+  return out;
+}
+
+/** One decision's declared deliverables (`**Delivers**:`), ADR-0131. Read the way `**Status**` and
+ *  `**Nature not carried**` are read: one bold label in the decision's body, through the journal that
+ *  exists, through the same reader (`adrDecision`), never a registry beside the journal. The file is
+ *  project-relative, `/`-separated, so the gap can say where the promise lives. */
+export function declaredDeliverables(missionDir: string): Array<{ id: string; file: string; pointers: EvidencePointer[] }> {
+  const out: Array<{ id: string; file: string; pointers: EvidencePointer[] }> = [];
+  for (const dir of adrJournalDirs(missionDir)) {
+    if (!existsSync(dir)) continue;
+    let names: string[];
+    try { names = readdirSync(dir).filter((f) => /^ADR-.*\.md$/i.test(f)).sort(); } catch { continue; }
+    for (const name of names) {
+      let text: string;
+      try { text = readFileSync(join(dir, name), "utf8"); } catch { continue; }
+      const line = text.match(/^\*\*Delivers\*\*:\s*(.+)$/mi);
+      if (!line) continue;
+      const id = name.match(/^ADR-\d+/i)?.[0].toUpperCase();
+      if (!id) continue;
+      // The same bar a deviated row's ADR meets (ADR-0115): a proposed or set-aside decision, a
+      // near-empty file, the scaffolded template, or an id two files claim declares nothing, and the
+      // file the id resolves to must be the one that carries the line.
+      if (locateAdr(missionDir, id).abs !== join(dir, name) || adrDecision(missionDir, id) !== null) continue;
+      out.push({ id, file: relative(dirname(missionDir), join(dir, name)).split(sep).join("/"), pointers: parseEvidencePointers(line[1]) });
+    }
+  }
+  return out;
+}
+
+/** A declared deliverable a decision promised and did not deliver (ADR-0131). `file` is the
+ *  project-relative, `/`-separated path of the decision that carries the promise. */
+export interface DeclaredDeliverableGap {
+  id: string;
+  file: string;
+  kind: "deliverable-missing";
+  problem: string;
+}
+
+/** Every `test:` case name an applied row cites, across the gated deliverables. A test promised in
+ *  `**Delivers**` counts only when it reaches the verdict through an applied row's Evidence cell. */
+function appliedTestNames(missionDir: string): Set<string> {
+  const names = new Set<string>();
+  for (const g of GATED_DELIVERABLES) {
+    const path = join(missionDir, g.deliverable);
+    if (!existsSync(path)) continue;
+    let rows: ManifestRow[];
+    try { rows = parseManifest(readFileSync(path, "utf8")); } catch { continue; }
+    for (const row of rows) {
+      if (row.status !== "applied") continue;
+      for (const p of parseEvidencePointers(row.evidence || "")) {
+        if (p.kind === "test" && p.testName !== undefined) names.add(p.testName);
+      }
+    }
+  }
+  return names;
+}
+
+/** ADR-0131: presence and citation of the `**Delivers**` pointers, judged on a strict run. Presence
+ *  resolves every pointer (project-relative, against the two bases the gate reads outside a
+ *  deliverable); citation requires every `test:` name to appear on an applied row, so the test reaches
+ *  the verdict instead of sitting on disk uncited. One `deliverable-missing` gap per undelivered
+ *  promise, refused, exit 1. Nothing is executed (ADR-0054): files are read and pointers resolved. */
+export function deliverablesReport(missionDir: string): DeclaredDeliverableGap[] {
+  const declared = declaredDeliverables(missionDir);
+  if (declared.length === 0) return [];
+  const bases = [dirname(missionDir), missionDir];
+  const cited = appliedTestNames(missionDir);
+  const out: DeclaredDeliverableGap[] = [];
+  for (const d of declared) {
+    for (const p of d.pointers) {
+      if (p.malformed) {
+        out.push({ id: d.id, file: d.file, kind: "deliverable-missing",
+          problem: `**Delivers** names ${p.raw}, which cannot be read: ${p.malformed}` });
+        continue;
+      }
+      // The label's grammar is file: and test: only; an adr: pointer has no path and no presence.
+      if (p.kind === "adr" || !p.path) continue;
+      const abs = resolveEvidencePath(p.path, bases);
+      if (!abs) {
+        out.push({ id: d.id, file: d.file, kind: "deliverable-missing",
+          problem: `**Delivers** names ${p.raw}, which does not resolve. Point it at a file that exists in the project, or remove it from the decision's **Delivers** list` });
+        continue;
+      }
+      let isFile = false;
+      try { isFile = statSync(abs).isFile(); } catch { isFile = false; }
+      if (!isFile) {
+        out.push({ id: d.id, file: d.file, kind: "deliverable-missing",
+          problem: `**Delivers** names ${p.raw}, which resolves to a directory, not a file` });
+        continue;
+      }
+      if (p.kind === "test" && p.testName !== undefined && !cited.has(p.testName)) {
+        out.push({ id: d.id, file: d.file, kind: "deliverable-missing",
+          problem: `**Delivers** names ${p.raw}, but no applied row cites the test "${p.testName}". The test would be a file on disk that never reaches the verdict: cite it in an applied row's Evidence column` });
+      }
     }
   }
   return out;

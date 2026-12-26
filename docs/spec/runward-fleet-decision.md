@@ -257,6 +257,7 @@ the text does not name its language: the text carries `lang="en"`.
 | `corpus` | The team's rules | Règles de l'équipe |
 | `evidence-seal` | Evidence record | Enregistrement des preuves |
 | `reconstruction` | Written decisions | Décisions écrites |
+| `deliverables` | Promised files and tests | Fichiers et tests promis |
 | `delegation` | Delegation to agents | Délégation aux agents |
 | `ratification` | Endorsements | Validations |
 | `analysis` | Delivered code | Code livré |
