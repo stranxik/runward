@@ -3,7 +3,7 @@
   "regime": "eu-ai-act",
   "label": "EU AI Act (Annex IV)",
   "version": "2026-1744-r2",
-  "reviewBy": "2026-12-02",
+  "reviewBy": "2027-09-02",
   "source": {
     "_comment": "`reviewBy` is a CALENDAR guess, not a change detector, and the gap is measurable: Regulation (EU) 2026/1744 was published on 24 July 2026 while this sheet's predecessor expired on 2 August, so it was wrong for nine days before the alarm could ring. `consolidatedSeen` is the actual state of the source: the watch fetches `url`, takes the highest identifier matching `consolidatedPattern`, and compares. A newer one is a HARD signal that the text moved, independent of any date we guessed.",
     "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
