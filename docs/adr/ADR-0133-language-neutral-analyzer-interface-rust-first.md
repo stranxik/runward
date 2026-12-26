@@ -1,10 +1,9 @@
 # ADR-0133: the analyzer grows a language-neutral interface with one plugin per language, and Rust ships first
 
 **Date**: 2026-12-26
-**Status**: proposed. The maintainer has not read this text: it becomes accepted with his approval of the
-pull request that carries it, or is amended on his review. Non-constitutional: it adds a seam inside the
+**Status**: accepted (2026-12-26) — ratified by the maintainer in chat on 2026-12-26. Non-constitutional: it adds a seam inside the
 built-in analyzers, touches no accepted record and does not touch the zero-network, zero-LLM gate (ADR-0001).
-**Deciders**: Thibault Souris (maintainer), by approving the pull request that carries this record; proposed
+**Deciders**: Thibault Souris (maintainer), ratified in chat on 2026-12-26; proposed
 by an agent session. Under ADR-0088 decision 4 the maintainer is the single accountable person, and the
 agent's writing is disclosed throughput, not independent review.
 **Method**: read on a clone at `main@4b80bfcdae7e76be17f9127c6395b047a47b9d38`: `src/lib/analyze.ts`
