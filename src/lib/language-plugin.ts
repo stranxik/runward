@@ -1,0 +1,147 @@
+/**
+ * ADR-0133: the language-neutral seam of the built-in analyzers.
+ *
+ * A language plugin is a deterministic, offline reading of source text at rest (ADR-0054 /
+ * `ANALYSIS_NON_SCOPE`): it runs nothing and calls no model. For the language it owns, it declares
+ * which files it reads and produces the facts the families of `analyze.ts` judge. The families read
+ * facts; they never read a language's text directly. The JavaScript/TypeScript reading already in
+ * `analyze.ts` is the reference implementation behind this same interface, and the Rust plugin is
+ * the first non-JavaScript inhabitant: the seam is written against two languages from the first
+ * change, so it cannot come out Rust-shaped.
+ *
+ * The types here are the contract. A second non-JavaScript language lands as one more plugin, one
+ * change, without touching the family logic.
+ */
+
+/** The capabilities the boundary family judges, wherever they are reached. */
+export type PluginCapability = "code-execution" | "process-execution" | "computed-import" | "network" | "environment";
+
+/** A name a file exports, or declares without exporting (Rust: `pub` vs private). */
+export interface PluginSymbol {
+  name: string;
+  exported: boolean;
+}
+
+/** What a module specifier names, for the boundary family. */
+export type PluginImportKind = "relative" | "absolute" | "builtin" | "alias" | "package";
+
+/** One import a file makes: the specifier, the file it resolves to, the names it takes. */
+export interface PluginImport {
+  /** The module specifier as written (`./x`, `node:fs`, `crate::domain`, `std::net`). */
+  spec: string;
+  /** The project-relative file it resolves to, or null when it resolves nowhere in the tree. */
+  target: string | null;
+  /** The resolution attempts (the file and its guessed forms), for the "inside the core" judgment. */
+  candidates: string[];
+  /** The names the file takes from the module (the last path segment for Rust `use a::b::c`), each
+   *  with whether it is imported as a type only (no runtime link). */
+  names: Array<{ name: string; type: boolean }>;
+  /** Whether the import is type-only: it binds no runtime value and links nothing. */
+  typeOnly: boolean;
+  /** 1-based line of the import, for findings. */
+  line: number;
+  /** How the import is written, for the wording of a boundary finding. */
+  how: "static" | "dynamic" | "require";
+  /** What the specifier names. */
+  kind: PluginImportKind;
+  /** The bare module name for `builtin` (`child_process`, `std::fs`) or the package name for `package`
+   *  (`zod`, `serde`). */
+  module: string;
+  /** For a builtin import that is itself a capability, which one: the boundary family skips it, the
+   *  capability family already said it. */
+  capability: PluginCapability | null;
+  /** A builtin module that is a network module but is not read as opening it (a table of constants):
+   *  the boundary family's builtin refusal still honours a `network` allowance. */
+  networkModule: boolean;
+  /** How to name an external module this import reaches, for the wording of a boundary finding
+   *  (`the Node.js built-in`, `the Rust standard library module`). */
+  externalLabel: string;
+}
+
+/** A capability signal the file opens. The family judges it against the allowances and the core. */
+export interface PluginCapabilitySignal {
+  capability: PluginCapability;
+  line: number;
+  /** The mechanism, for the message: `a require call`, `a fetch call`, `calls eval`. */
+  what: string;
+  /** The specifier, when the signal is an import (for the import allowance). */
+  spec?: string;
+  /** The module name, when the signal is an import (for the import allowance). */
+  module?: string;
+  /** How the import is written, when the signal is an import. */
+  how?: "static" | "dynamic" | "require";
+  /** Whether the import statement is written as type-only, when the signal is an import. */
+  typeOnly?: boolean;
+}
+
+/** A test case a file declares. */
+export interface PluginTest {
+  /** The case name, or null when it is computed at run time. */
+  name: string | null;
+  skipped: boolean;
+  /** The case body (masked), or null when the reader does not settle it. */
+  body: string | null;
+  line: number;
+}
+
+/** A star re-export (`export * from`, `pub use a::*`): the specifier and its resolved target. */
+export interface PluginReExport {
+  spec: string;
+  target: string | null;
+}
+
+/** The facts one file yields to the families. */
+export interface PluginFile {
+  /** Project-relative path, `/`-separated. */
+  rel: string;
+  /** Raw text, comments and strings included: the secret family reads it. */
+  text: string;
+  /** The names the file exports, each with whether it is exported (Rust: `pub` vs private). */
+  symbols: PluginSymbol[];
+  /** Star re-exports, whose targets' exported names this file re-exports (the `default` name
+   *  excluded, as JavaScript reads it). */
+  reExports: PluginReExport[];
+  /** Files whose exported names this file re-exports whole (a JavaScript declaration file), the
+   *  `default` name included. */
+  declarations: string[];
+  /** True when the file's exported set is not settled (CommonJS, a glob this reader cannot follow):
+   *  the linkage family never refuses against it. */
+  exportsOpen: boolean;
+  /** The imports the file makes. */
+  imports: PluginImport[];
+  /** The capability signals the file opens (none for a test). */
+  capabilities: PluginCapabilitySignal[];
+  /** Whether the file is a test, and the cases it declares. */
+  test: boolean;
+  tests: PluginTest[];
+  /** Names present as code (identifiers outside comments and strings), or null when the plugin
+   *  cannot say. */
+  codeNames: Set<string> | null;
+  /** Whether the plugin read the file whole; false names what it left unread (a disclosure). */
+  read: boolean;
+  unread?: string;
+}
+
+/** What a plugin needs from the reading to produce facts: the tree, never a model. */
+export interface PluginContext {
+  /** Is a project-relative path a delivered, analysed file of this language? */
+  exists(rel: string): boolean;
+  /** The facts of another delivered file (memoized by the family), or null. */
+  read(rel: string): PluginFile | null;
+}
+
+/** The contract of one language plugin (ADR-0133 decision 2). */
+export interface LanguagePlugin {
+  /** Stable id, e.g. `javascript`, `rust`. */
+  id: string;
+  /** The language name a disclosure prints, e.g. `JavaScript and TypeScript`, `Rust`. */
+  language: string;
+  /** The extensions it owns as source, lowercased with a dot. */
+  sourceExtensions: readonly string[];
+  /** The extensions it owns as configuration (read for secrets only). */
+  configExtensions: readonly string[];
+  /** Whether a file, by its project-relative path, is a test of this language. */
+  isTest(rel: string): boolean;
+  /** Read one file's text into the facts the families judge. Deterministic and offline. */
+  read(rel: string, text: string, ctx: PluginContext): PluginFile;
+}
