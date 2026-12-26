@@ -1,13 +1,12 @@
 # ADR-0131: A decision names the files and tests it delivers, and the gate checks their presence and citation
 
 **Date**: 2026-12-25
-**Status**: proposed. It records a gap the maintainer surfaced on 2026-12-25, relayed by the Dropyour
+**Status**: accepted (2026-12-26) — ratified by the maintainer in chat on 2026-12-26. It records a gap the maintainer surfaced on 2026-12-25, relayed by the Dropyour
 session: a decision promising a repair (« Se connecter ») read green while the repair's files and tests were
-absent from the delivery. The maintainer has not read this text: it becomes accepted with his approval of
-the pull request that carries it, or is amended on his review. Non-constitutional: it adds one optional
+absent from the delivery. The « What would settle it » items are now the delivery criteria. Non-constitutional: it adds one optional
 field to a decision record and one gap family to the gate, changes no existing format, and amends no
 accepted record
-**Deciders**: the maintainer, by approving the pull request that carries this record; proposed by an agent
+**Deciders**: the maintainer, ratified in chat on 2026-12-26; proposed by an agent
 session. Under ADR-0088 decision 4 the maintainer is the single accountable person, and the agent's writing
 is disclosed throughput, not independent review
 **Method**: read on a clone at `main@a2cb18c`: `src/lib/conformance.ts` (`adrDecision`, `adrStatusWord`,
