@@ -829,7 +829,7 @@ export const LEXICON = {
     },
     scope: {
       Architect: "Design", Topology: "Design", Floor: "First version in service", Govern: "Controls", Handover: "Handover",
-      corpus: "The team's rules", "evidence-seal": "Evidence record", reconstruction: "Written decisions", delegation: "Delegation to agents",
+      corpus: "The team's rules", "evidence-seal": "Evidence record", reconstruction: "Written decisions", deliverables: "Promised files and tests", delegation: "Delegation to agents",
       ratification: "Endorsements", analysis: "Delivered code",
     },
     endorsement: {
@@ -962,7 +962,7 @@ export const LEXICON = {
     },
     scope: {
       Architect: "Conception", Topology: "Conception", Floor: "Première version en service", Govern: "Contrôles", Handover: "Passation",
-      corpus: "Règles de l'équipe", "evidence-seal": "Enregistrement des preuves", reconstruction: "Décisions écrites", delegation: "Délégation aux agents",
+      corpus: "Règles de l'équipe", "evidence-seal": "Enregistrement des preuves", reconstruction: "Décisions écrites", deliverables: "Fichiers et tests promis", delegation: "Délégation aux agents",
       ratification: "Validations", analysis: "Code livré",
     },
     endorsement: {

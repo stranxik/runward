@@ -47,7 +47,7 @@
     },
     "conformanceScope": {
       "field": "conformance[].scope",
-      "published": ["Architect", "Topology", "Floor", "Govern", "Handover", "corpus", "evidence-seal", "reconstruction", "delegation", "ratification", "analysis"],
+      "published": ["Architect", "Topology", "Floor", "Govern", "Handover", "corpus", "evidence-seal", "reconstruction", "deliverables", "delegation", "ratification", "analysis"],
       "unreleased": []
     },
     "ratificationState": {

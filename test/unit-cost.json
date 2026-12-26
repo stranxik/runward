@@ -1469,6 +1469,11 @@
       "file": "test/unit/fleet-repository.test.js",
       "seconds": 0.63,
       "passed": true
+    },
+    {
+      "file": "test/unit/declared-deliverables.test.js",
+      "seconds": 0.97,
+      "passed": true
     }
   ]
 }

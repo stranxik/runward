@@ -520,6 +520,12 @@ function conformanceEntries(verdict: Verdict): Array<Omit<ConformanceEntry, "lin
     for (const v of verdict.seal.violations) whole("evidence-seal", v.rule, v.problem, "seal-violation", "runward/evidence-lock.json");
   }
   for (const u of verdict.unratified) whole("reconstruction", u.file, u.reason, "unratified-decision", `runward/adr/${u.file}`);
+  // ADR-0131: a decision's declared deliverable, missing or uncited. One row per undelivered promise,
+  // kind `deliverable-missing`, counted like every other conformance row. Present only when a decision
+  // carries `**Delivers**`, so every other payload keeps its bytes.
+  for (const v of verdict.declaredDeliverables ?? []) {
+    whole("deliverables", v.id, v.problem, v.kind, v.file);
+  }
   // ADR-0088 decision 5: present only when the mission has a charter, so every other payload keeps
   // its bytes. A defect of the charter lands on the charter; an act it does not cover, on its row.
   for (const c of verdict.delegation?.gaps ?? []) {

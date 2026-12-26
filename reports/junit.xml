@@ -451,6 +451,14 @@
 	<testcase name="obj 9: corpusStamp reads corpus.json {name,version}, and is null otherwise" classname="test"/>
 	<testcase name="obj 9: a manifest row citing a renamed ORG slug is guided at the gate, not left to guess" classname="test"/>
 	<testcase name="obj 9: check --json emits corpusPin from corpus.json; a mission with no stamp carries null" classname="test"/>
+	<testcase name="a decision that delivers a missing file is refused as deliverable-missing" classname="test"/>
+	<testcase name="the same decision is green once the file exists, with no false red" classname="test"/>
+	<testcase name="a pointer that resolves to a directory is not a delivered file" classname="test"/>
+	<testcase name="a test whose name no applied row cites is refused, even though the file exists" classname="test"/>
+	<testcase name="a test name an applied row cites reaches the verdict and is green" classname="test"/>
+	<testcase name="a decision without the label changes nothing" classname="test"/>
+	<testcase name="strict: an undelivered promise reddens a green mission, and delivering it restores the green" classname="test"/>
+	<testcase name="the JSON conformance table carries the gap with its kind" classname="test"/>
 	<testcase name="the reference charter of this file parses with no problem" classname="test"/>
 	<testcase name="the scope lists of every class are fields the gate reads, and scopes holds only the classes declared" classname="test"/>
 	<testcase name="a value is unquoted only when one quote of the same kind opens and closes it" classname="test"/>
@@ -2349,9 +2357,9 @@
 	<testcase name="a path that escapes the judged tree makes the contract malformed and is never followed" classname="test"/>
 	<testcase name="the produces↔gate join breaks both ways, by descriptor — and stays silent before any contract exists" classname="test"/>
 	<testcase name="the control kinds are exactly the shipped strict adapters — the closed list the ADR names" classname="test"/>
-	<!-- tests 2345 -->
+	<!-- tests 2353 -->
 	<!-- suites 0 -->
-	<!-- pass 2344 -->
+	<!-- pass 2352 -->
 	<!-- fail 0 -->
 	<!-- cancelled 0 -->
 	<!-- skipped 1 -->
