@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Rust sources can support re-derived evidence (ADR-0133)
+
+The static analyzer reads Rust imports, exports and test names alongside JavaScript and TypeScript.
+A Rust mission can re-derive cited symbols and import links. The report names the constructs the
+reader leaves unresolved and the checks that are specific to JavaScript and TypeScript.
+
 ### One tagline: "Your agent says it's done. runward asks for the proof."
 
 The command's description, the header `runward init` prints, the package description and the first lines of the

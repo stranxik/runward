@@ -13,6 +13,8 @@
  * inferred from a project; every item is a fixed declaration a reader can check against the tree.
  */
 
+import type { PluginCapability } from "./language-plugin.js";
+
 export interface SecretFormat {
   /** Stable id, part of the finding's check id (`secret-<id>`). */
   id: string;
@@ -59,6 +61,9 @@ export interface AnalysisPolicy {
   codeExecutionModules: readonly string[];
   /** Refused in the domain core as the `network` capability. */
   networkModules: readonly string[];
+  /** ADR-0133: per-language builtin or external modules that open a capability, keyed by plugin id.
+   *  The plugin supplies the module path; the shared capability family judges it against this table. */
+  languageCapabilities: Readonly<Record<string, Readonly<Record<string, PluginCapability>>>>;
   secretFormats: readonly SecretFormat[];
   /** Hosts whose credentials in a URL are a local or documentation placeholder. */
   placeholderHosts: readonly string[];
@@ -98,6 +103,15 @@ const POLICY_1: AnalysisPolicy = {
   processExecutionModules: ["child_process"],
   codeExecutionModules: ["vm"],
   networkModules: ["http", "https", "http2", "net", "tls", "dgram", "dns"],
+  languageCapabilities: {
+    rust: {
+      "std::net": "network",
+      "std::process": "process-execution",
+      "std::env": "environment",
+      // External crates that open the network, judged as imports (not invisible).
+      "tokio": "network", "reqwest": "network", "hyper": "network",
+    },
+  },
   secretFormats: [
     { id: "model-api-key", needles: ["sk-"], label: "model provider API key (sk-live/sk-proj/sk-ant/sk-svcacct/sk-admin)",
       pattern: "\\bsk-(?:live|proj|ant|svcacct|admin)-[A-Za-z0-9_-]{20,200}" },
