@@ -2411,6 +2411,11 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
       factsByRel.set(rel, facts);
       return facts;
     },
+    config: (rel) => {
+      const file = scope.config.find((f) => f.rel === rel);
+      if (!file) return null;
+      try { return readFileSync(file.abs, "utf8"); } catch { return null; }
+    },
   };
   const texts: PluginFile[] = [];
   for (const file of scope.analysed) {
@@ -2436,7 +2441,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
       const cap = table[imp.module];
       if (!cap) continue;
       imp.capability = cap;
-      if (!t.test) t.capabilities.push({ capability: cap, line: imp.line, what: "", spec: imp.module, module: imp.module, how: imp.how });
+      if (!t.test) t.capabilities.push({ capability: cap, line: imp.line, what: "", spec: imp.module, module: imp.module, how: imp.how, qualified: imp.qualified });
     }
   }
 
@@ -2449,12 +2454,22 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
     const inCore = core.has(rel) && !t.test;
     if (inCore) reading.files.core++;
     const via = inCore ? core.via(rel) : null;
+    // A module both imported and reached by a path written in full is one finding, the import's. An
+    // import the mission allows makes none, so it never hides the path beside it.
+    const said = new Set<string>();
+    const saidBy = (at: { qualified?: boolean; module?: string }, check: string): boolean => {
+      const key = `${check} ${at.module ?? ""}`;
+      if (at.qualified && said.has(key)) return true;
+      said.add(key);
+      return false;
+    };
 
     // Capabilities, everywhere outside the tests.
     if (!t.test) {
       for (const sig of t.capabilities) {
         if (sig.capability !== "computed-import" && sig.capability !== "process-execution" && sig.capability !== "code-execution") continue;
         if (allowedCapability(rel, sig.capability)) continue;
+        if (saidBy(sig, sig.capability)) continue;
         const message = sig.capability === "computed-import"
           ? `loads a module whose name is computed at run time (${sig.what} with a non-literal argument): no reader of the tree can say what it loads`
           : sig.capability === "process-execution"
@@ -2472,12 +2487,14 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
         if (sig.capability === "network") {
           if (sig.spec && allowedImport(sig.spec, sig.module ?? "")) continue;
           if (allowedCapability(rel, "network")) continue;
+          if (saidBy(sig, "network")) continue;
           const message = sig.spec
             ? `${kindWordOf(sig.typeOnly ?? false, sig.how ?? "static")} of \`${sig.spec}\` in the declared domain core (${via ?? "runward/territory.md"}): the network, which the core never opens`
             : `opens the network from the declared domain core (${sig.what}); ${via ?? "runward/territory.md"} binds this file to the core`;
           finding({ family: "capability", check: "network", path: rel, line: sig.line, message });
         } else if (sig.capability === "environment") {
           if (allowedCapability(rel, "environment")) continue;
+          if (saidBy(sig, "environment")) continue;
           finding({ family: "capability", check: "environment", path: rel, line: sig.line,
             message: `reads the process environment in the declared domain core (${via ?? "runward/territory.md"}): configuration belongs to an adapter that hands the core its values` });
         }
@@ -2496,7 +2513,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
           // A capability import was said once above; a network module read as a table of constants is a
           // built-in import, which still honours a `network` allowance.
           if (imp.capability !== null) continue;
-          if (!allowedImport(imp.spec, imp.module) && !(imp.networkModule && allowedCapability(rel, "network"))) {
+          if (!allowedImport(imp.spec, imp.module) && !(imp.networkModule && allowedCapability(rel, "network")) && !saidBy(imp, "builtin")) {
             finding({ family: "boundary", check: "core-import-builtin", path: rel, line: imp.line,
               message: `${kindWord} of ${imp.externalLabel} \`${imp.spec}\` in the declared domain core (${via ?? "runward/territory.md"}), which ${allow.file} does not allow` });
           }
@@ -2506,7 +2523,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
           // it reaches is the project's own resolution, which this policy does not read.
           hypothesis({ family: "boundary", check: "core-import-alias", path: rel, line: imp.line,
             message: `${kindWord} of the alias \`${imp.spec}\` in the declared domain core (${via ?? "runward/territory.md"}): the reading does not resolve aliases, so whether it stays inside the core is not settled` });
-        } else if (!allowedImport(imp.spec, imp.module)) {
+        } else if (!allowedImport(imp.spec, imp.module) && !saidBy(imp, "package")) {
           finding({ family: "boundary", check: "core-import-package", path: rel, line: imp.line,
             message: `${kindWord} of the package \`${imp.module}\` in the declared domain core (${via ?? "runward/territory.md"}), which ${allow.file} does not allow` });
         }
@@ -2832,6 +2849,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
   const gaps = new Map<string, { what: string; files: string[] }>();
   for (const t of texts) {
     for (const g of t.gaps) {
+      if (g.coreOnly && (t.test || !core.has(t.rel))) continue;
       const e = gaps.get(g.id) ?? { what: g.what, files: [] };
       e.files.push(t.rel);
       gaps.set(g.id, e);

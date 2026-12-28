@@ -8,6 +8,10 @@ The static analyzer reads Rust imports, exports and test names alongside JavaScr
 A Rust mission can re-derive cited symbols and import links. The report names the constructs the
 reader leaves unresolved and the checks that are specific to JavaScript and TypeScript.
 
+A path written in full, with no `use` (`reqwest::blocking::Client::new()`, `std::fs::read`), is judged in the
+domain core like the import it stands for. When a glob import, an included file or a macro leaves the crate's
+name open, and for the other `std` modules, the report says so instead of staying silent.
+
 ### One tagline: "Your agent says it's done. runward asks for the proof."
 
 The command's description, the header `runward init` prints, the package description and the first lines of the

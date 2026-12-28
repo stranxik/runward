@@ -63,6 +63,9 @@ export interface PluginImport {
   /** How to name an external module this import reaches, for the wording of a boundary finding
    *  (`the Node.js built-in`, `the Rust standard library module`). */
   externalLabel?: string;
+  /** The module is reached by a path written in full, with no import declaration (Rust:
+   *  `reqwest::get(…)`). A finding already made for the module in the file is not made twice. */
+  qualified?: boolean;
 }
 
 /** A capability signal the file opens. The family judges it against the allowances and the core. */
@@ -79,6 +82,8 @@ export interface PluginCapabilitySignal {
   how?: "static" | "dynamic" | "require";
   /** Whether the import statement is written as type-only, when the signal is an import. */
   typeOnly?: boolean;
+  /** Whether the signal comes from a path written in full, with no import declaration. */
+  qualified?: boolean;
 }
 
 /** A test case a file declares. */
@@ -103,6 +108,8 @@ export interface PluginGap {
   id: string;
   /** What the reader did not settle, in the words a disclosure prints. */
   what: string;
+  /** Whether the gap bears on the domain core's boundary alone: disclosed for a core file only. */
+  coreOnly?: boolean;
 }
 
 /** The checks the cited-symbol family runs over a cited symbol, per language. */
@@ -147,6 +154,9 @@ export interface PluginContext {
   exists(rel: string): boolean;
   /** The facts of another delivered file (memoized by the family), or null. */
   read(rel: string): PluginFile | null;
+  /** The text of a delivered configuration file (Rust: the `Cargo.toml` that names the package), or
+   *  null when the tree delivers none there. */
+  config?(rel: string): string | null;
 }
 
 /** The contract of one language plugin (ADR-0133 decision 2). */

@@ -4,8 +4,8 @@
  *
  * A hand-written, deterministic, offline reading of Rust source text at rest. No tree-sitter, no
  * dependency, nothing runs (ADR-0054 / `ANALYSIS_NON_SCOPE`). It reads what the families need of a
- * Rust file: the exported symbols (`pub` items), the imports (`use` declarations and fully-qualified
- * `std::` paths), the test cases (`#[test]` functions), and the identifiers present as code. The
+ * Rust file: the exported symbols (`pub` items), the imports (`use` declarations, and the paths to
+ * `std` or an external crate written without one), the test cases (`#[test]` functions), and the identifiers present as code. The
  * capability classification itself is NOT here: the reader supplies the module path of a builtin
  * import, and the shared capability family in `analyze.ts` judges it against the policy table.
  *
@@ -26,8 +26,8 @@ import type { LanguagePlugin, PluginContext, PluginFile, PluginGap, PluginImport
 /** The identifiers, in code order, are read once per file. */
 const IDENT = /[A-Za-z_][A-Za-z0-9_]*/g;
 
-/** A word boundary that never splits an identifier: `use` opens a use declaration. */
-const USE_OPEN = /(?<![A-Za-z0-9_#])use(?![A-Za-z0-9_])/g;
+/** A word boundary that never splits an identifier: `use` opens a use declaration (`impl T + use<'a>` does not). */
+const USE_OPEN = /(?<![A-Za-z0-9_#])use(?![A-Za-z0-9_]|\s*<)/g;
 
 /** `#[test]`, `#[tokio::test]`, `#[async_std::test]`, `#[rstest]`, each with optional arguments. */
 const GENERATED_TEST = /#\[\s*(?:[\w]+::)*rstest\b/g;
@@ -35,9 +35,6 @@ const TEST_OPEN = /#\[\s*(?:[A-Za-z_][A-Za-z0-9_]*::)*test(?:\s*\([^)]*\))?\s*\]
 
 /** `#[cfg(test)]`, whose items the reader does read (they are tests). */
 const CFG_TEST_ONLY = /#\[\s*cfg\s*\(\s*test\s*\)\s*\]/g;
-
-/** A fully-qualified capability path in code (`std::net::TcpListener::bind(...)`). */
-const FQ_STD = /(?<![A-Za-z0-9_])std\s*::\s*(net|process|env)\s*::/g;
 
 /** The masked Rust text: comments, string contents and character literals blanked, every offset and
  *  line kept. A brace inside a string never closes a block, a `use` inside a comment imports nothing. */
@@ -171,7 +168,7 @@ function useLeaves(tree: string): Array<{ path: string; alias?: string }> {
 /** All imports contribute boundary facts. Only a module-level public use declares an export. */
 function readUses(code: string, lineStarts: number[]): RustUse[] {
   const out: RustUse[] = [];
-  const tokens = /[{}]|(?<![A-Za-z0-9_#])use(?![A-Za-z0-9_])/g;
+  const tokens = /[{}]|(?<![A-Za-z0-9_#])use(?![A-Za-z0-9_]|\s*<)/g;
   let depth = 0;
   for (let m = tokens.exec(code); m; m = tokens.exec(code)) {
     if (m[0] === "{") { depth++; continue; }
@@ -463,16 +460,240 @@ function toImport(ctx: PluginContext, fromRel: string, u: RustUse): PluginImport
   return { ...base, spec: module || u.path, kind: "package", module: first, names: name === "*" ? [] : [{ name }] };
 }
 
-/** Fully-qualified std paths in code (`std::net::…`, `std::process::…`, `std::env::…`) as builtin
- *  imports, so the shared family classifies them: a capability reached without a `use`. */
-function fqImports(code: string, lineStarts: number[]): PluginImport[] {
-  const out: PluginImport[] = [];
-  for (const m of code.matchAll(FQ_STD)) {
-    const module = `std::${m[1]}`;
-    out.push({ spec: module, target: null, candidates: [], names: [], line: lineOf(lineStarts, m.index!),
-      how: "static", kind: "builtin", module, capability: null, externalLabel: "the Rust standard library module" });
+/** A path written in code: `a::b`, `::a::b`. A path that goes on after a generic (`Vec<T>::x::y`) or
+ *  a macro variable (`$x::y`) has no head to read: the caller sets those aside. */
+const PATH = /(?<![A-Za-z0-9_$#])(?:::\s*|(?<!::\s*))(?:r#)?[A-Za-z_][A-Za-z0-9_]*(?:\s*::\s*(?:r#)?[A-Za-z_][A-Za-z0-9_]*)+/g;
+
+/** Keywords that can stand right before a global path (`impl ::serde::Serialize for X`). */
+const KEYWORDS = new Set(["as", "async", "await", "box", "break", "const", "continue", "dyn", "else", "extern", "fn", "for",
+  "if", "impl", "in", "let", "loop", "match", "move", "mut", "pub", "ref", "return", "static", "type", "unsafe", "use",
+  "where", "while", "yield"]);
+
+/** Lowercase path heads the language itself defines: they name no crate. */
+const LANGUAGE_HEADS = new Set(["crate", "self", "super", "bool", "char", "str", "f16", "f32", "f64", "f128",
+  "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize"]);
+
+/** Tool names an attribute path can open with (`#[rustfmt::skip]`, `#[allow(clippy::all)]`): no crates. */
+const ATTRIBUTE_TOOLS = new Set(["clippy", "diagnostic", "miri", "rust_analyzer", "rustc", "rustdoc", "rustfmt"]);
+
+/** The crates the toolchain ships. */
+const STD_CRATES = new Set(["std", "core", "alloc"]);
+
+/** The std modules whose qualified path is judged like their `use`: each one reaches outside the
+ *  process. A path into any other std module (`std::fmt::Display`) is disclosed, not judged. */
+const STD_JUDGED = new Set(["net", "process", "env", "fs"]);
+
+/** Standard macros whose arguments are plain expressions, so a path inside one is code. */
+const EXPRESSION_MACROS = new Set(["assert", "assert_eq", "assert_ne", "dbg", "debug_assert", "debug_assert_eq",
+  "debug_assert_ne", "eprint", "eprintln", "format", "format_args", "matches", "panic", "print", "println", "todo",
+  "unimplemented", "unreachable", "vec", "write", "writeln"]);
+
+/** The offset past the bracket that closes the one at `open`. */
+function groupEnd(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    const c = code[i];
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if ((c === ")" || c === "]" || c === "}") && --depth === 0) return i + 1;
   }
-  return out;
+  return code.length;
+}
+
+/** The end of the item, statement or field an attribute opens, from the first character after it. */
+function attributedEnd(code: string, from: number): number {
+  let i = from;
+  for (;;) {
+    while (isSpace(code[i])) i++;
+    if (code[i] !== "#" || code[i + 1] !== "[") break;
+    i = groupEnd(code, i + 1);
+  }
+  const head = /^(?:pub(?:\s*\([^)]*\))?\s+)?([a-z_]+)\b/.exec(code.slice(i, i + 200))?.[1] ?? "";
+  // A declaration ends at its `;`, braces included; an item with a body ends at its `}`; a field, an
+  // argument or a match arm ends at its `,`.
+  const toSemicolon = /^(?:use|let|static|type)$/.test(head) || (head === "const" && !/^[^=;{]*\bfn\b/.test(code.slice(i, i + 200)));
+  const item = /^(?:fn|impl|struct|enum|union|trait|mod|unsafe|async|const|extern|macro_rules)$/.test(head);
+  while (i < code.length) {
+    const c = code[i];
+    if (c === "(" || c === "[" || c === "{") {
+      i = groupEnd(code, i);
+      if (c === "{" && !toSemicolon) return i;
+    } else if (c === ";") return i + 1;
+    else if (c === "," && !item && !toSemicolon) return i + 1;
+    else if (c === ")" || c === "]" || c === "}") return i;
+    else i++;
+  }
+  return i;
+}
+
+/** Blank everything compiled for tests only: whatever `#[cfg(test)]` or `#[cfg(all(test, …))]` opens
+ *  (a module, a function, an `impl`, a field), and the test functions. */
+function blankTestOnly(code: string): string {
+  if (/#!\[\s*cfg\s*\(\s*test\s*\)\s*\]/.test(code)) return "";
+  let out = "";
+  let at = 0;
+  const open = /#\[\s*(?:cfg\s*\(\s*(?:test\s*\)|all\s*\(\s*test\s*[,)])|(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*(?:test|rstest)\s*[(\]])/g;
+  for (let m = open.exec(code); m; m = open.exec(code)) {
+    const end = attributedEnd(code, groupEnd(code, code.indexOf("[", m.index)));
+    out += code.slice(at, m.index) + code.slice(m.index, end).replace(/[^\r\n]/g, " ");
+    at = open.lastIndex = end;
+  }
+  return out + code.slice(at);
+}
+
+/** What a file's own declarations say about the head of a path. */
+interface RustScope {
+  /** Names the file declares or brings in, with the full paths a `use` gives them. */
+  bound: Map<string, string[]>;
+  /** `extern crate a as b;`: the crate behind the local name. */
+  renamed: Map<string, string>;
+  /** A glob import or an included file can bring in names this reader does not see. */
+  open: boolean;
+}
+
+/** A glob that can bring a module name into scope: not one over an enum, nor over a std prelude. */
+const opensScope = (path: string): boolean =>
+  path.endsWith("*") && !/(?:^|::)[A-Z][A-Za-z0-9_]*::\*$/.test(path) && !/^(?:std|core|alloc)::(?:.*::)?prelude::/.test(path);
+
+function readScope(code: string, lineStarts: number[]): RustScope {
+  const bound = new Map<string, string[]>();
+  const renamed = new Map<string, string>();
+  const bind = (name: string, path?: string): void => {
+    const key = name.replace(/^r#/, "");
+    const paths = bound.get(key) ?? [];
+    if (path) paths.push(path);
+    bound.set(key, paths);
+  };
+  // A name is bound in the whole file, whatever block declares it: the reading would rather leave a
+  // path to an inline module (disclosed on its own) than call a local name a crate.
+  for (const m of code.matchAll(/(?<![A-Za-z0-9_#])(?:mod|struct|enum|union|trait|type)\s+((?:r#)?[A-Za-z_][A-Za-z0-9_]*)/g)) bind(m[1]);
+  for (const m of code.matchAll(/(?<![A-Za-z0-9_#])(?:impl|(?:fn|struct|enum|trait|type)\s+[A-Za-z0-9_#]+)\s*<([^>]*)/g)) {
+    for (const g of m[1].matchAll(/(?:^|,)\s*([a-z_][A-Za-z0-9_]*)\s*(?=$|,|=|:(?!:))/g)) bind(g[1]);
+  }
+  for (const m of code.matchAll(/(?<![A-Za-z0-9_#])extern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)/g)) {
+    if (m[1] === "self") bind(m[2]); else renamed.set(m[2], m[1]);
+  }
+  const uses = readUses(code, lineStarts);
+  for (const u of uses) if (!u.path.endsWith("*")) bind(u.alias ?? splitPath(u.path).name, u.path);
+  return { bound, renamed, open: uses.some((u) => opensScope(u.path)) || /(?<![A-Za-z0-9_])include(?:_proto)?\s*!/.test(code) };
+}
+
+/** The spans whose tokens are not settled as code: the arguments of a macro that is not a standard
+ *  expression macro, and the arguments of an attribute other than `derive`. */
+function unsettledSpans(code: string): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  for (const m of code.matchAll(/(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)\s*!\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*)?[([{]/g)) {
+    if (KEYWORDS.has(m[1]) || EXPRESSION_MACROS.has(m[1])) continue;
+    const open = m.index! + m[0].length - 1;
+    spans.push([open, groupEnd(code, open)]);
+  }
+  for (const m of code.matchAll(/#!?\[\s*(?!derive\b)[A-Za-z0-9_:\s]*[(=]/g)) {
+    spans.push([m.index! + m[0].length - 1, groupEnd(code, code.indexOf("[", m.index!))]);
+  }
+  // Merged and in order, so the caller walks them once beside the paths.
+  spans.sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const s of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
+    else merged.push(s);
+  }
+  return merged;
+}
+
+/** A path as its segments, and whether it is global (`::a::b`), or null when its head is not one. */
+function pathSegments(code: string, m: RegExpMatchArray): { segs: string[]; global: boolean } | null {
+  const segs = m[0].replace(/\s|r#/g, "").split("::");
+  let global = segs[0] === "";
+  if (global) {
+    segs.shift();
+    const before = code.slice(Math.max(0, m.index! - 64), m.index!);
+    if (/[>\])]$/.test(before)) return null;
+  } else if (KEYWORDS.has(segs[0])) {
+    segs.shift();
+    global = true;
+  }
+  return segs.length < 2 ? null : { segs, global };
+}
+
+/** The crate a path's head names (`std` and its siblings included), `unsettled` when it can be a local
+ *  name this reader does not see, or null when it is a local name. */
+function crateOf(segs: string[], global: boolean, scope: RustScope, rootModule: (name: string) => boolean): { crate: string; settled: boolean } | null {
+  const head = segs[0];
+  // Before the 2018 edition `::a` is the crate's own root: a module of that name leaves it open.
+  if (global) return { crate: head, settled: !rootModule(head) };
+  if (!/^[a-z_]/.test(head) || LANGUAGE_HEADS.has(head)) return null;
+  const crate = scope.renamed.get(head);
+  if (crate) return { crate, settled: true };
+  const paths = scope.bound.get(head);
+  // `use std as s;` names the whole crate, so `s::net::…` is read as `std::net::…`. A name bound to
+  // anything narrower was judged where it is imported.
+  if (paths) {
+    const std = paths.find((p) => STD_CRATES.has(p));
+    return std ? { crate: std, settled: true } : null;
+  }
+  return { crate: head, settled: head === "std" || !scope.open };
+}
+
+/** The names the nearest `Cargo.toml` above a file gives its own package and library: from `main.rs`,
+ *  `my_app::run()` is the package's own code, not an external crate. */
+function ownCrateNames(ctx: PluginContext, dir: string): string[] {
+  let manifest: string | null = null;
+  for (let d = dir; ; d = d.includes("/") ? d.slice(0, d.lastIndexOf("/")) : "") {
+    manifest = ctx.config?.(d === "" ? "Cargo.toml" : `${d}/Cargo.toml`) ?? null;
+    if (manifest !== null || d === "") break;
+  }
+  const names: string[] = [];
+  let section = "";
+  for (const line of (manifest ?? "").split("\n")) {
+    section = /^\s*\[([^\]]+)\]/.exec(line)?.[1].trim() ?? section;
+    const name = /^\s*name\s*=\s*["']([^"']+)["']/.exec(line)?.[1];
+    if (name && (section === "package" || section === "lib")) names.push(name.replace(/-/g, "_"));
+  }
+  return names;
+}
+
+/** The module a path reaches, as the same item's `use` would name it: `reqwest::blocking::get` and
+ *  `reqwest::blocking::Client::new` both read `reqwest::blocking`. */
+function moduleOfPath(segs: string[]): string {
+  const upper = segs.findIndex((s, i) => i > 0 && /^[A-Z]/.test(s));
+  return segs.slice(0, upper === -1 ? segs.length - 1 : upper).join("::");
+}
+
+/** The paths to std and to external crates written without a `use`, as the imports they stand for, so
+ *  the shared families judge both spellings alike. A path outside the language and outside the file's
+ *  own names can only name a crate, or valid Rust would not compile. What keeps a head from being
+ *  settled (a glob import, an included file, a macro's tokens, the package's own library) is disclosed, never judged. */
+function qualifiedImports(code: string, lineStarts: number[], rootModule: (name: string) => boolean, own: readonly string[]): { imports: PluginImport[]; gaps: PluginGap[] } {
+  const scan = blankTestOnly(code);
+  const scope = readScope(scan, lineStarts);
+  const text = blankUseDeclarations(scan);
+  const spans = unsettledSpans(text);
+  const imports = new Map<string, PluginImport>();
+  let stdPath = false, openPath = false;
+  let next = 0;
+  for (const m of text.matchAll(PATH)) {
+    const read = pathSegments(text, m);
+    if (!read) continue;
+    while (next < spans.length && spans[next][1] <= m.index!) next++;
+    const opaque = next < spans.length && spans[next][0] <= m.index!;
+    if (opaque && ATTRIBUTE_TOOLS.has(read.segs[0])) continue;
+    if (ATTRIBUTE_TOOLS.has(read.segs[0]) && /#!?\[\s*$/.test(text.slice(Math.max(0, m.index! - 64), m.index!))) continue;
+    const found = crateOf(read.segs, read.global, scope, rootModule);
+    if (!found) continue;
+    const segs = [found.crate, ...read.segs.slice(1)];
+    const std = STD_CRATES.has(found.crate);
+    if (std && !(found.crate === "std" && segs.length > 2 && STD_JUDGED.has(segs[1]))) { stdPath = true; continue; }
+    if (!std && (opaque || !found.settled || own.includes(found.crate))) { openPath = true; continue; }
+    const spec = std ? `std::${segs[1]}` : moduleOfPath(segs);
+    if (imports.has(spec)) continue;
+    imports.set(spec, { spec, target: null, candidates: [], names: [], line: lineOf(lineStarts, m.index!), how: "static",
+      kind: std ? "builtin" : "package", module: std ? spec : found.crate, capability: null, qualified: true,
+      ...(std ? { externalLabel: "the Rust standard library module" } : {}) });
+  }
+  const gaps: PluginGap[] = [];
+  if (stdPath) gaps.push({ id: "rust-qualified-std", coreOnly: true, what: "Rust standard library paths written in full without a `use` (outside std::net, std::process, std::env and std::fs), not judged against the domain core's boundary" });
+  if (openPath) gaps.push({ id: "rust-qualified-crate", coreOnly: true, what: "Rust paths written in full that may name an external crate (a glob import, an included file, a macro's arguments or the package's own name leave it open)" });
+  return { imports: [...imports.values()], gaps };
 }
 
 function isRustTest(rel: string): boolean {
@@ -513,12 +734,16 @@ export function readRust(rel: string, text: string, ctx: PluginContext): PluginF
     if (!symbols.some((s) => s.name === name)) symbols.push({ name, exported: true });
   }
   const test = isRustTest(rel);
-  if (!test) imports.push(...fqImports(blankUseDeclarations(code), m.lineStarts));
+  const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+  const root = findCrateRoot(ctx, dir);
+  const qualified = test ? { imports: [], gaps: [] }
+    : qualifiedImports(code, m.lineStarts, (name) => root !== null && resolveSegs(ctx, root, [name]) !== null, ownCrateNames(ctx, dir));
+  imports.push(...qualified.imports);
   const tests = readTests(m.code, m.lineStarts);
   const codeNames = new Set<string>();
   for (const k of code.matchAll(IDENT)) codeNames.add(k[0]);
 
-  const gaps: PluginGap[] = [];
+  const gaps: PluginGap[] = [...qualified.gaps];
   if (exportsOpen) gaps.push({ id: "rust-glob-reexport", what: "Rust glob re-exports" });
   if (hasCfgGated(m.code)) gaps.push({ id: "cfg-gated", what: "cfg feature-gated items" });
   if (tests.some((t) => t.name === null)) gaps.push({ id: "rust-generated-tests", what: "Rust test cases generated by rstest" });

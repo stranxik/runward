@@ -341,3 +341,108 @@ test("a delivered Cargo workspace is disclosed even when local file imports reso
   assert.ok(r.notAnalyzed.some((n) => n.what.includes("workspace membership")
     && n.examples.includes("code/Cargo.toml")), JSON.stringify(r.notAnalyzed));
 });
+
+// Paths written in full, with no `use`: judged like the import they stand for, or disclosed.
+const inCoreFile = (src, more = {}) => delivery({ "runward/territory.md": core("code/src/**"), "code/src/lib.rs": src, ...more });
+const discloses = (r, words) => r.notAnalyzed.some((n) => n.what.includes(words));
+const OPEN_CRATE = "may name an external crate";
+const OPEN_STD = "standard library paths written in full";
+
+test("a qualified path to an external crate reddens the core like its `use`", () => {
+  const cases = [
+    ["pub fn f(){ let c = reqwest::blocking::Client::new(); }", ["capability/network:1", "boundary/core-import-package:1"]],
+    ["pub fn f(){ let c = ::reqwest::Client::new(); }", ["capability/network:1", "boundary/core-import-package:1"]],
+    ["pub fn f(e: reqwest::Error) {}", ["capability/network:1", "boundary/core-import-package:1"]],
+    ["pub fn f(){ println!(\"{:?}\", reqwest::get(\"x\")); }", ["capability/network:1", "boundary/core-import-package:1"]],
+    ["#[tokio::main]\nasync fn main() {}", ["capability/network:1", "boundary/core-import-package:1"]],
+    ["extern crate reqwest as web;\npub fn f(){ web::get(\"x\"); }", ["capability/network:2", "boundary/core-import-package:2"]],
+    ["#[derive(serde::Serialize)]\npub struct A;", ["boundary/core-import-package:1"]],
+    ["pub struct A;\nimpl ::serde::Serialize for A {}", ["boundary/core-import-package:2"]],
+  ];
+  for (const [src, expected] of cases) {
+    const r = inCoreFile(`${src}\n`);
+    assert.deepEqual(at(r, "code/src/lib.rs").sort(), [...expected].sort(), `${src}: ${JSON.stringify(r.findings)}`);
+  }
+});
+
+test("std renamed by `use std as s`, and a qualified std::fs, redden like their `use`", () => {
+  let r = inCoreFile("use std as s;\npub fn f(){ s::net::TcpListener::bind(\"x\"); }\n");
+  assert.ok(at(r, "code/src/lib.rs").includes("capability/network:2"), JSON.stringify(r.findings));
+  r = inCoreFile("pub fn f(){ std::fs::read(\"x\"); }\n");
+  assert.deepEqual(at(r, "code/src/lib.rs"), ["boundary/core-import-builtin:1"], JSON.stringify(r.findings));
+});
+
+test("a module both imported and written in full is one finding, at the import", () => {
+  let r = inCoreFile("use reqwest::Client;\npub fn f(){ reqwest::blocking::get(\"x\"); reqwest::get(\"y\"); }\n");
+  assert.deepEqual(at(r, "code/src/lib.rs").sort(), ["boundary/core-import-package:1", "capability/network:1"], JSON.stringify(r.findings));
+  r = inCoreFile("use std::net::TcpListener;\npub fn f(){ std::net::UdpSocket::bind(\"x\"); std::net::UdpSocket::bind(\"y\"); }\n");
+  assert.deepEqual(at(r, "code/src/lib.rs"), ["capability/network:1"], JSON.stringify(r.findings));
+});
+
+test("local names, language names and test-only code are no external crate", () => {
+  const cases = {
+    "local module": "mod domain;\npub fn f(){ domain::go(); }",
+    "inline module named like a crate": "mod reqwest { pub fn get() {} }\npub fn f(){ reqwest::get(); }",
+    "name brought in by use": "use crate::domain;\nuse crate::domain::inner as http;\npub fn f(){ domain::go(); http::go(); }",
+    "types, enums and Self": "pub enum Kind { A }\npub struct Foo;\nimpl Foo { pub fn new() -> Self { Self::make(Kind::A) } }\npub fn f(){ Foo::new(); Vec::<u8>::new(); }",
+    "generics": "pub fn f<T: Default, u: Default>() { T::default(); u::default(); }\npub fn g<T: Iterator>(x: T::Item) {}",
+    "associated paths": "pub fn f() { <Foo as Bar>::baz::qux(); Vec::<u8>::a::b(); }",
+    "relative paths": "pub fn f(){ crate::domain::go(); self::domain::go(); super::domain::go(); }",
+    "primitives": "pub fn f(){ str::from_utf8(b\"x\"); u32::from(1u8); char::from_digit(1, 10); }",
+    "comments and strings": "// reqwest::get\npub fn f() -> &'static str { \"reqwest::get()\" }",
+    "macro names": "pub fn f(){ println!(\"x\"); if !(true) {} }",
+    "tool attributes": "#[rustfmt::skip]\n#[allow(clippy::all)]\npub fn f() {}",
+    "raw identifier": "mod r#async;\npub fn f(){ r#async::go(); }",
+    "precise capturing": "pub fn f<'a>(x: &'a u8) -> impl Sized + use<'a> { x }",
+    "cfg(test) module": "#[cfg(test)]\n#[allow(dead_code)]\nmod tests { fn f(){ reqwest::get(\"x\"); std::net::TcpListener::bind(\"x\"); } }",
+    "cfg(test) items": "#[cfg(test)]\nfn f<A, B>(a: A, b: B){ reqwest::get(\"x\"); }\npub struct S { #[cfg(test)] c: reqwest::Client, pub d: u8 }",
+    "test function": "#[tokio::test]\nasync fn t(){ reqwest::get(\"x\"); }",
+  };
+  for (const [what, src] of Object.entries(cases)) {
+    const r = inCoreFile(`${src}\n`, { "code/src/domain.rs": "pub mod inner;\npub fn go() {}\n", "code/src/domain/inner.rs": "pub fn go() {}\n" });
+    assert.deepEqual(r.findings, [], `${what}: ${JSON.stringify(r.findings)}`);
+    assert.ok(!discloses(r, OPEN_CRATE) && !discloses(r, OPEN_STD), `${what}: ${JSON.stringify(r.notAnalyzed)}`);
+  }
+});
+
+test("code after a test-only item is still read", () => {
+  for (const item of ["#[cfg(test)]\nuse reqwest;", "#[cfg(test)]\nfn t() { a(); }", "#[cfg(test)]\nmod fake;", "#[cfg(test)]\nconst A: [u8; 2] = [1, 2];"]) {
+    const r = inCoreFile(`${item}\npub fn f(){ std::fs::read("x"); }\n`);
+    assert.ok(at(r, "code/src/lib.rs").includes("boundary/core-import-builtin:3"), `${item}: ${JSON.stringify(r.findings)}`);
+  }
+});
+
+test("a crate name the reader cannot settle is disclosed, not judged and not silent", () => {
+  const cases = {
+    "glob import": "use crate::domain::*;\npub fn f(){ reqwest::get(\"x\"); }",
+    "included file": "include!(\"gen.rs\");\npub fn f(){ reqwest::get(\"x\"); }",
+    "macro arguments": "pub fn f(){ quote! { reqwest::get(1) }; }",
+    "2015 root path": "pub fn f(){ ::domain::go(); }",
+    "own library": "pub fn f(){ my_app::go(); }",
+  };
+  const more = { "code/src/domain.rs": "pub fn go() {}\n", "code/Cargo.toml": "[package]\nname = \"my-app\"\n" };
+  for (const [what, src] of Object.entries(cases)) {
+    const r = inCoreFile(`${src}\n`, more);
+    assert.deepEqual(r.findings, [], `${what}: ${JSON.stringify(r.findings)}`);
+    assert.ok(discloses(r, OPEN_CRATE), `${what}: ${JSON.stringify(r.notAnalyzed)}`);
+  }
+  // A glob over an enum or a std prelude brings in no module: the name stays settled.
+  for (const glob of ["use crate::domain::Kind::*;", "use std::io::prelude::*;"]) {
+    const f = readRust("src/lib.rs", `${glob}\npub fn f(){ reqwest::get("x"); }\n`, ctxFor());
+    assert.ok(f.imports.some((i) => i.module === "reqwest"), glob);
+  }
+});
+
+test("a qualified path to another std module is disclosed for a core file only", () => {
+  const src = "pub struct A;\nimpl std::fmt::Display for A {}\n";
+  const r = inCoreFile(src);
+  assert.deepEqual(r.findings, [], JSON.stringify(r.findings));
+  assert.ok(discloses(r, OPEN_STD), JSON.stringify(r.notAnalyzed));
+  const outside = delivery({ "runward/territory.md": core("code/other/**"), "code/src/lib.rs": src });
+  assert.ok(!discloses(outside, OPEN_STD), JSON.stringify(outside.notAnalyzed));
+});
+
+test("an allowed import does not hide a qualified path the allowance does not cover", () => {
+  const f = readRust("src/lib.rs", "use serde::de::Visitor;\npub fn f(){ serde::ser::go(); serde::ser::Error::new(); }\n", ctxFor());
+  assert.deepEqual(f.imports.map((i) => [i.spec, i.qualified ?? false]), [["serde::de", false], ["serde::ser", true]]);
+});
