@@ -365,12 +365,12 @@ const OPEN_CRATE = "may name an external crate";
 
 test("a qualified path to an external crate reddens the core like its `use`", () => {
   const cases = [
-    ["pub fn f(){ let c = reqwest::blocking::Client::new(); }", ["capability/network:1", "boundary/core-import-package:1"]],
-    ["pub fn f(){ let c = ::reqwest::Client::new(); }", ["capability/network:1", "boundary/core-import-package:1"]],
-    ["pub fn f(e: reqwest::Error) {}", ["capability/network:1", "boundary/core-import-package:1"]],
-    ["pub fn f(){ assert!(reqwest::get(\"x\")); }", ["capability/network:1", "boundary/core-import-package:1"]],
-    ["#[tokio::main]\nasync fn main() {}", ["capability/network:1", "boundary/core-import-package:1"]],
-    ["extern crate reqwest as web;\npub fn f(){ web::get(\"x\"); }", ["capability/network:1", "boundary/core-import-package:1"]],
+    ["pub fn f(){ let c = reqwest::blocking::Client::new(); }", ["capability/network:1"]],
+    ["pub fn f(){ let c = ::reqwest::Client::new(); }", ["capability/network:1"]],
+    ["pub fn f(e: reqwest::Error) {}", ["capability/network:1"]],
+    ["pub fn f(){ assert!(reqwest::get(\"x\")); }", ["capability/network:1"]],
+    ["#[tokio::main]\nasync fn main() {}", ["capability/network:1"]],
+    ["extern crate reqwest as web;\npub fn f(){ web::get(\"x\"); }", ["capability/network:1"]],
     ["#[derive(serde::Serialize)]\npub struct A;", ["boundary/core-import-package:1"]],
     ["pub struct A;\nimpl ::serde::Serialize for A {}", ["boundary/core-import-package:2"]],
   ];
@@ -389,7 +389,7 @@ test("std renamed by `use std as s`, and a qualified std::fs, redden like their 
 
 test("a module both imported and written in full is one finding, at the import", () => {
   let r = inCoreFile("use reqwest::Client;\npub fn f(){ reqwest::blocking::get(\"x\"); reqwest::get(\"y\"); }\n");
-  assert.deepEqual(at(r, "code/src/lib.rs").sort(), ["boundary/core-import-package:1", "capability/network:1"], JSON.stringify(r.findings));
+  assert.deepEqual(at(r, "code/src/lib.rs").sort(), ["capability/network:1"], JSON.stringify(r.findings));
   r = inCoreFile("use std::net::TcpListener;\npub fn f(){ std::net::UdpSocket::bind(\"x\"); std::net::UdpSocket::bind(\"y\"); }\n");
   assert.deepEqual(at(r, "code/src/lib.rs"), ["capability/network:1"], JSON.stringify(r.findings));
 });
@@ -703,7 +703,7 @@ test("F9: a row naming an item allows that item and no more; a row naming a modu
     [["std"], "use std::fs;\n", [`${STD} domain/a.rs:1`]],
     [["serde::Serialize"], "use serde::{de::Visitor, Serialize};\n", ["core-import-package domain/a.rs:1"]],
     [["serde"], "use serde::{de::Visitor, Serialize};\n", []],
-    [["tokio::sync"], "use tokio::sync::Mutex;\nfn f() { tokio::net::TcpStream::connect(\"x\"); }\n", ["core-import-package domain/a.rs:2", "network domain/a.rs:2"]],
+    [["tokio::sync"], "use tokio::sync::Mutex;\nfn f() { tokio::net::TcpStream::connect(\"x\"); }\n", ["network domain/a.rs:2"]],
   ];
   for (const [rows, src, expected] of cases) holds({ [`${rows} on ${src}`]: [{ [A]: src, ...allows(...rows) }, expected] });
 });
@@ -782,4 +782,133 @@ test("paths the reading used to miss beside those: attribute strings, unnamed de
 test("an attribute's string that names the file's own items discloses nothing", () => {
   const r = probe({ [A]: "pub struct S {\n #[serde(default = \"Kind::new\")] a: u8,\n #[serde(default = \"self::x\")] b: u8,\n #[doc = \"crate::adapters::x\"] c: u8,\n}\nfn x() -> u8 { 1 }\n" });
   assert.ok(!discloses(r, "written as text in an attribute"), JSON.stringify(r.notAnalyzed));
+});
+
+// ── The final review of 2026-12-28 (ADR-0134): the defects of the rewrite itself ─────────────────────────────
+
+const NET = "network", UNREAD = "past the bound of this reading";
+const fnUses = (n, body) => Array.from({ length: n }, (_, i) => body(i)).join("\n") + "\n";
+
+test("B1: the same `use` in many functions is one name, read once", () => holds({
+  "a crate and its macro": [fnUses(5, (i) => `pub fn f${i}() -> anyhow::Error { use anyhow::anyhow; anyhow!("x") }`), [1, 2, 3, 4, 5].map((n) => `core-import-package domain/a.rs:${n}`)],
+  "a module of std": [`${fnUses(19, (i) => `fn f${i}() { use std::fmt; }`)}use fmt::Debug;\n`, []],
+  "a module left out": [`${fnUses(19, (i) => `fn f${i}() { use std::io; }`)}use io::Read;\nfn g() { io::stdin(); }\n`, [`${STD} domain/a.rs:20`]],
+  "one name per `cfg`, each followed": ["#[cfg(a)]\nuse std::fs as x;\n#[cfg(b)]\nuse std::fmt as x;\nfn f() { x::read(1); }\n", [`${STD} domain/a.rs:5`]],
+  "an outer name renamed by an inner one, both followed": ["use std as s;\nfn f() { use s::fs as s; s::read(1); }\n", [`${STD} domain/a.rs:2`, `${STD} domain/a.rs:2`]],
+}));
+
+test("B1: names that lead to each other in every order leave the path open, and disclosed", () => {
+  const r = probe({ [A]: `${fnUses(12, (i) => `fn f${i}() { use x::a${i} as x; }`)}fn g() { x::y(); }\n` });
+  assert.ok(discloses(r, OPEN_CRATE), JSON.stringify(r.notAnalyzed));
+  // A chain of renames longer than what is followed: the file it goes through is judged, the rest disclosed.
+  const long = probe({ "src/adapters/mod.rs": `${fnUses(200, (i) => `pub use self::n${i + 1} as n${i};`)}pub use std::fs as n200;\n`, [A]: "fn f() { crate::adapters::n0::read(1); }\n" });
+  assert.deepEqual(long.findings.map((f) => f.check), [OUT]);
+  assert.ok(discloses(long, OPEN_LOCAL), JSON.stringify(long.notAnalyzed));
+  // Two modules that re-export each other's name under several `cfg`.
+  const twice = (m) => fnUses(5, (i) => `#[cfg(f${i})]\npub use super::${m}::x;`);
+  holds({ "a loop of re-exports": [{ [M]: "pub mod a;\npub mod b;\npub mod c;\n", "src/domain/b.rs": twice("c"), "src/domain/c.rs": twice("b"), [A]: "fn f() { super::b::x::y(); }\n" }, []] });
+});
+
+test("B2: a macro called right after a `:` is a call; only `::` makes it the end of a path", () => {
+  for (const [name, check] of Object.entries({ env: "environment", println: STD, dbg: STD, include_str: STD, include_bytes: STD })) {
+    for (const colon of [": ", ":", ":\t", " : "]) holds({ [`${name} after "${colon}"`]: [`fn f() { S { v${colon}${name}!("x") } }\n`, [`${check} domain/a.rs:1`]] });
+  }
+  holds({
+    "a macro of an adapter": [{ "src/adapters/mod.rs": "#[macro_export]\nmacro_rules! theirs { () => {} }\n", [A]: "fn f() { S { v: theirs!() } }\n" }, [`${OUT} domain/a.rs:1`]],
+    "an included file": ["fn f() { S { v:include!(\"../adapters/raw.rs\") } }\n", [`${OUT} domain/a.rs:1`], INCLUDED],
+    "the end of a path of another crate": [{ [A]: "fn f() { log::\n println!(1); }\n", ...allows("log") }, []],
+    "a value": ["fn f() { S { v: format!(\"x\"), w: vec![1] } }\n", []],
+  });
+});
+
+test("S1: a `use` hides a standard macro only when it can name one, and a crate only when it can name a module", () => {
+  const beside = (declared, a, more = {}) => ({ [M]: `pub mod a;\n${declared}\n`, [A]: a, ...more });
+  const env = "use super::env;\nfn f() { env!(\"HOME\"); }\n";
+  holds({
+    "a module": [beside("pub mod env;", env, { "src/domain/env.rs": "" }), ["environment domain/a.rs:2"]],
+    "an inline module": [beside("pub mod env { pub fn x() {} }", env), ["environment domain/a.rs:2"]],
+    "a function": [beside("pub fn env() {}", env), ["environment domain/a.rs:2"]],
+    "a macro handed on": [beside("macro_rules! env { () => {} }\npub(crate) use env;", env), []],
+    "a module and a macro of one name": [beside("macro_rules! env { () => {} }\npub(crate) use env;\npub mod env {}", env), []],
+    "a name a glob can bring": [beside("pub use crate::domain::b::*;\npub mod b;", env, { "src/domain/b.rs": "" }), [], OPEN_USE],
+    "a function named like a crate": [beside("pub fn reqwest() {}", "use super::reqwest;\nfn f() { reqwest(); reqwest::get(1); }\n"), [`${NET} domain/a.rs:2`]],
+    "a module named like a crate": [beside("pub mod reqwest { pub fn get() {} }", "use super::reqwest;\nfn f() { reqwest::get(); }\n"), []],
+  });
+});
+
+test("S2: a path right after `->`, `=>`, `>` or `)` starts there, unless it goes on after generics", () => holds({
+  "a return type": ["fn f()->::std::fs::File { x }\n", [`${STD} domain/a.rs:1`]],
+  "a match arm": ["fn f() { match x { true=>::std::fs::read(\"x\"), _ => {} } }\n", [`${STD} domain/a.rs:1`]],
+  "after impl<T>": ["impl<T: A<B>>::serde::Serialize for S<T> {}\n", ["core-import-package domain/a.rs:1"]],
+  "a public field": ["pub struct S(pub(crate)::std::fs::File);\n", [`${STD} domain/a.rs:1`]],
+  "after an attribute": ["fn f() { #[allow(x)]::std::fs::read(1); }\n", [`${STD} domain/a.rs:1`]],
+  "after generics": ["fn f() { <T as X>::Out::new(); Vec::<u8>::a::b(); <F as Fn() -> u8>::a::b(); }\n", []],
+}));
+
+test("S3: an identifier can hold any letter, composed or not", () => {
+  const named = { [M]: "pub mod a;\npub mod qualité;\npub mod évènement;\n", "src/domain/qualité.rs": "pub fn évaluer() {}\npub struct Référence;\nmacro_rules! évite { () => {} }\n", "src/domain/évènement.rs": "pub struct Reçu;\npub enum État { Ouvert }\n" };
+  holds({
+    "imported": [{ ...named, [A]: "use super::qualité::{évaluer, Référence};\nuse super::e\u0301ve\u0300nement::État::*;\n" }, []],
+    "in full": [{ ...named, [A]: "use super::évènement;\nfn f(r: évènement::Reçu) { crate::domain::évènement::Reçu; État::new(); }\n" }, []],
+    "a name the module does not declare": [{ ...named, [A]: "use super::qualité::évalue;\n" }, ["import-not-exported domain/a.rs:1"]],
+    "a keyword inside a name": ["pub struct Note { pub réuse: u8, pub b: std::fs::File }\nfn émod() {}\n", [`${STD} domain/a.rs:1`]],
+    "a field a test alone has": ["pub struct N {\n #[cfg(test)] é: Vec<Élan<u8>>,\n n: std::fs::File,\n}\n", [`${STD} domain/a.rs:3`]],
+    "a blank only Rust knows": ["\ufeffuse\u200estd\u2028::fs;\n", [`${STD} domain/a.rs:1`]],
+  });
+  assert.deepEqual(readRust("src/lib.rs", "#[test]\nfn évalue() {}\n", ctxFor()).tests.map((t) => t.name), ["évalue"]);
+});
+
+test("N1, N5, N6: a macro hides no crate; one answer per macro; one finding per crate that opens the network", () => {
+  holds({
+    "a macro named like a crate": ["macro_rules! reqwest { () => {} }\nfn f() { reqwest!(); reqwest::get(1); }\n", [`${NET} domain/a.rs:2`]],
+    "a macro handed on": ["macro_rules! mine { () => {} }\npub(crate) use mine;\n", []],
+    "in full": ["fn f() { reqwest::get(1); }\n", [`${NET} domain/a.rs:1`]],
+    "a row for the network is no row for the crate": [{ [A]: "use reqwest::Client;\n", "runward/analysis.md": "# Analysis\n\n## Allowed capabilities\n\n| Path | Capability | Why |\n|---|---|---|\n| `src/domain/a.rs` | network | a reason a reviewer can read |\n" }, ["core-import-package domain/a.rs:1"]],
+  });
+  for (const name of ["assert", "assert_eq", "assert_ne", "assert_matches", "cfg", "column", "compile_error", "concat", "concat_bytes", "concat_idents", "debug_assert", "debug_assert_eq",
+    "debug_assert_ne", "debug_assert_matches", "file", "format", "format_args", "line", "matches", "module_path", "panic", "stringify", "todo", "try", "unimplemented", "unreachable", "vec", "write", "writeln"]) {
+    holds({ [name]: [`fn f() { r#${name}!(1); std::${name}!(1); core::${name}!(1); }\nuse std::${name};\n`, name === "panic" ? [`${STD} domain/a.rs:2`] : []] });
+  }
+});
+
+test("N2: a file a test target borrows from the sources is what the build makes of it", () => holds({
+  "declared by a macro": [{ [M]: "make!(a);\n", "tests/it.rs": "#[path = \"../src/domain/a.rs\"]\nmod a;\n", [A]: "use std::fs;\n" }, [`${STD} domain/a.rs:1`]],
+  "a helper beside the tests": [{ "tests/it.rs": "#[path = \"../testing/run.rs\"]\nmod run;\n", "testing/run.rs": "use std::process::Command;\n" }, []],
+  "a test file placed by its module": [{ [M]: "pub mod a;\n#[cfg(test)]\n#[path = \"a_tests.rs\"]\nmod t;\n", "src/domain/a_tests.rs": "use std::fs;\n" }, []],
+}));
+
+test("N3: a `use` with no `;` is a macro's own word: disclosed, and the code after it is read", () => holds({
+  "in braces": ["m!{ use foo }\nfn f() { std::fs::read(1); }\n", [`${STD} domain/a.rs:2`], OPEN_CRATE],
+  "in parentheses, at the end": ["m!(use reqwest::get)", [], OPEN_CRATE],
+  "before an arrow": ["m!{ use foo => x; }\nuse std::fs;\n", [`${STD} domain/a.rs:2`], OPEN_CRATE],
+  "with its `;`": ["cfg_if! { if #[cfg(unix)] { use std::fs; } }\n", [`${STD} domain/a.rs:1`]],
+}));
+
+test("N4: hostile text is read or disclosed, in a time that follows its length", () => {
+  const many = (s, n = 50_000) => s.repeat(n), each = (f, n) => Array.from({ length: n }, (_, i) => f(i)).join("");
+  const cases = {
+    "a predicate nested 5,000 deep": `#[cfg(${many("all(", 5000)}test${many(")", 5000)})]\nuse std::fs;`,
+    "comparisons after a test attribute": `#[cfg(test)] a${many("< ")}`,
+    "generics nested after one": `#[cfg(test)] a: ${many("A<")}u8${many(">")},`,
+    "attributes never closed": many("#[a("),
+    "test attributes in a row": many("#[test]"),
+    "inner test attributes": many("{#![cfg(test)]}"),
+    "cfg_attr nested": `#[${many("cfg_attr(a, ", 20_000)}b${many(")", 20_000)}]`,
+    "a long blank inside a path": `use a${many(" ", 900_000)}::b;`,
+    "one `use` per function": each((i) => `fn f${i}() { use std::fmt; fmt::Debug; }`, 20_000),
+    "functions": each((i) => `pub fn f${i}() {}`, 40_000),
+    "public re-exports": each((i) => `pub use a::b${i};`, 40_000),
+    "paths by `#[path]`": each((i) => `#[path = "a${i}.rs"] mod m${i};`, 25_000),
+  };
+  for (const [what, src] of Object.entries(cases)) {
+    const from = performance.now();
+    readRust("src/lib.rs", src, ctxFor());
+    assert.ok(performance.now() - from < 8000, `${what}: ${Math.round(performance.now() - from)} ms`); // work that grows with the square of the length takes minutes
+  }
+  const deep = `use std::fs;\n${each((i) => `mod m${i} {`, 1000)}${many("}", 1000)}`;
+  const r = probe({ [M]: "pub mod a;\npub mod b;\n", [A]: deep, "src/domain/b.rs": "use std::fs;\nuse super::a::x;\n" });
+  assert.deepEqual(r.findings.map((f) => f.path), ["src/domain/b.rs"], "the other files are judged");
+  assert.deepEqual(r.notAnalyzed.find((n) => n.what.includes(UNREAD))?.examples, [A], JSON.stringify(r.notAnalyzed));
+  // Two files that include each other: which module is above has no end.
+  holds({ "an include loop": [{ [A]: "include!(\"b.rs\");\nuse super::x;\n", "src/domain/b.rs": "include!(\"a.rs\");\nuse super::x;\n" }, ["import-not-exported domain/a.rs:2", "import-not-exported domain/b.rs:2"]] });
 });

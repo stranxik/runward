@@ -172,9 +172,10 @@ const RUST_CORE_LIBRARY: CoreLibrary = {
     "std::time::Duration", "std::sync::Arc", "std::sync::Weak",
     "std::net::IpAddr", "std::net::Ipv4Addr", "std::net::Ipv6Addr",
     // Macros that build a value, check one, or name the source. `std::panic!` is not the module `std::panic`.
-    "std::assert", "std::assert_eq", "std::assert_ne", "std::cfg", "std::column", "std::compile_error", "std::concat",
-    "std::debug_assert", "std::debug_assert_eq", "std::debug_assert_ne", "std::file", "std::format", "std::format_args",
-    "std::line", "std::matches", "std::module_path", "std::panic!", "std::stringify", "std::todo", "std::unimplemented",
+    "std::assert", "std::assert_eq", "std::assert_ne", "std::assert_matches", "std::cfg", "std::column", "std::compile_error",
+    "std::concat", "std::concat_bytes", "std::concat_idents", "std::debug_assert", "std::debug_assert_eq", "std::debug_assert_ne",
+    "std::debug_assert_matches", "std::file", "std::format", "std::format_args",
+    "std::line", "std::matches", "std::module_path", "std::panic!", "std::stringify", "std::todo", "std::try", "std::unimplemented",
     "std::unreachable", "std::write", "std::writeln",
   ],
   // Each draws its keys from the operating system.

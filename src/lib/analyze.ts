@@ -2609,7 +2609,8 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
           // it reaches is the project's own resolution, which this policy does not read.
           hypothesis({ family: "boundary", check: "core-import-alias", path: rel, line: imp.line,
             message: `${kindWord} of the alias \`${imp.spec}\` in the declared domain core (${via ?? "runward/territory.md"}): the reading does not resolve aliases, so whether it stays inside the core is not settled` });
-        } else if (!allowedImport(imp.spec, imp.module, imp.paths) && !saidBy(imp, "package")) {
+        } else if (!allowedImport(imp.spec, imp.module, imp.paths) && !(imp.capability === "network" && said.has(`network ${imp.module}`)) && !saidBy(imp, "package")) {
+          // A crate that opens the network was said once above, as a built-in that does is.
           finding({ family: "boundary", check: "core-import-package", path: rel, line: imp.line,
             message: `${kindWord} of the package \`${imp.module}\` in the declared domain core (${via ?? "runward/territory.md"}), which ${allow.file} does not allow` });
         }
