@@ -264,7 +264,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1130,
+                  "startLine": 1172,
                   "startColumn": 33
                 }
               }
@@ -284,7 +284,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1139,
+                  "startLine": 1181,
                   "startColumn": 33
                 }
               }
@@ -304,7 +304,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1152,
+                  "startLine": 1194,
                   "startColumn": 33
                 }
               }
@@ -324,7 +324,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1189,
+                  "startLine": 1231,
                   "startColumn": 12
                 }
               }
@@ -344,7 +344,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1481,
+                  "startLine": 1523,
                   "startColumn": 15
                 }
               }
@@ -364,7 +364,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1487,
+                  "startLine": 1529,
                   "startColumn": 33
                 }
               }
@@ -384,7 +384,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1686,
+                  "startLine": 1728,
                   "startColumn": 35
                 }
               }
@@ -404,7 +404,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1763,
+                  "startLine": 1805,
                   "startColumn": 16
                 }
               }
@@ -424,7 +424,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 1767,
+                  "startLine": 1809,
                   "startColumn": 16
                 }
               }
@@ -444,7 +444,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 2072,
+                  "startLine": 2114,
                   "startColumn": 35
                 }
               }
@@ -464,7 +464,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 2210,
+                  "startLine": 2252,
                   "startColumn": 49
                 }
               }
@@ -484,7 +484,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 2226,
+                  "startLine": 2268,
                   "startColumn": 33
                 }
               }
@@ -504,7 +504,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 2255,
+                  "startLine": 2297,
                   "startColumn": 33
                 }
               }
@@ -524,7 +524,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 2318,
+                  "startLine": 2360,
                   "startColumn": 7
                 }
               }
@@ -544,7 +544,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 2563,
+                  "startLine": 2667,
                   "startColumn": 47
                 }
               }
@@ -564,7 +564,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 2968,
+                  "startLine": 3074,
                   "startColumn": 10
                 }
               }
@@ -584,7 +584,7 @@
                   "uri": "src/lib/analyze.ts"
                 },
                 "region": {
-                  "startLine": 2975,
+                  "startLine": 3081,
                   "startColumn": 10
                 }
               }
@@ -721,10 +721,70 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "src/lib/rust-reader.ts"
+                  "uri": "src/lib/rust-modules.ts"
                 },
                 "region": {
-                  "startLine": 33,
+                  "startLine": 174,
+                  "startColumn": 22
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "security/detect-unsafe-regex",
+          "level": "warning",
+          "message": {
+            "text": "Unsafe Regular Expression"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/lib/rust-modules.ts"
+                },
+                "region": {
+                  "startLine": 219,
+                  "startColumn": 23
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "security/detect-unsafe-regex",
+          "level": "warning",
+          "message": {
+            "text": "Unsafe Regular Expression"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/lib/rust-modules.ts"
+                },
+                "region": {
+                  "startLine": 250,
+                  "startColumn": 10
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "security/detect-unsafe-regex",
+          "level": "warning",
+          "message": {
+            "text": "Unsafe Regular Expression"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/lib/rust-modules.ts"
+                },
+                "region": {
+                  "startLine": 328,
                   "startColumn": 24
                 }
               }
@@ -741,30 +801,10 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "src/lib/rust-reader.ts"
+                  "uri": "src/lib/rust-modules.ts"
                 },
                 "region": {
-                  "startLine": 34,
-                  "startColumn": 19
-                }
-              }
-            }
-          ]
-        },
-        {
-          "ruleId": "security/detect-unsafe-regex",
-          "level": "warning",
-          "message": {
-            "text": "Unsafe Regular Expression"
-          },
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "src/lib/rust-reader.ts"
-                },
-                "region": {
-                  "startLine": 182,
+                  "startLine": 339,
                   "startColumn": 24
                 }
               }
@@ -781,10 +821,10 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "src/lib/rust-reader.ts"
+                  "uri": "src/lib/rust-modules.ts"
                 },
                 "region": {
-                  "startLine": 230,
+                  "startLine": 686,
                   "startColumn": 17
                 }
               }
@@ -804,8 +844,108 @@
                   "uri": "src/lib/rust-reader.ts"
                 },
                 "region": {
-                  "startLine": 526,
-                  "startColumn": 7
+                  "startLine": 53,
+                  "startColumn": 43
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "security/detect-unsafe-regex",
+          "level": "warning",
+          "message": {
+            "text": "Unsafe Regular Expression"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/lib/rust-reader.ts"
+                },
+                "region": {
+                  "startLine": 74,
+                  "startColumn": 14
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "security/detect-unsafe-regex",
+          "level": "warning",
+          "message": {
+            "text": "Unsafe Regular Expression"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/lib/rust-reader.ts"
+                },
+                "region": {
+                  "startLine": 98,
+                  "startColumn": 33
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "security/detect-unsafe-regex",
+          "level": "warning",
+          "message": {
+            "text": "Unsafe Regular Expression"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/lib/rust-reader.ts"
+                },
+                "region": {
+                  "startLine": 606,
+                  "startColumn": 20
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "security/detect-unsafe-regex",
+          "level": "warning",
+          "message": {
+            "text": "Unsafe Regular Expression"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/lib/rust-text.ts"
+                },
+                "region": {
+                  "startLine": 208,
+                  "startColumn": 18
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "security/detect-unsafe-regex",
+          "level": "warning",
+          "message": {
+            "text": "Unsafe Regular Expression"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/lib/rust-text.ts"
+                },
+                "region": {
+                  "startLine": 258,
+                  "startColumn": 16
                 }
               }
             }
