@@ -9,26 +9,48 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ANALYSIS_POLICIES, DEFAULT_ANALYSIS_POLICY } from "../../dist/lib/analysis-policy.js";
 import { analysisScope, analyzeDelivery } from "../../dist/lib/analyze.js";
+import { CORPUS, readCorpus } from "../../scripts/record-analysis-corpus.mjs";
 
-/** SHA-256 of `JSON.stringify` of each policy a release carried, taken on the build of its tag. A release
- *  that ships a new policy adds its line; no line ever changes. */
+const sha256 = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+/** What each policy a release carried was released with, taken on the build of its tag: the digest of its
+ *  table, and that of its findings on the first trees of the corpus (`digestOf`), since the table says little of
+ *  what the code reading under it refuses. A release that ships a new policy adds its line; no line ever changes. */
 const RELEASED = {
-  "runward-analysis/1": "ffa9a96acf7c425b52b82dad59aa49eb2e7a848cf671123b83412f60c590dcea", // v0.47.0
+  "runward-analysis/1": { table: "ffa9a96acf7c425b52b82dad59aa49eb2e7a848cf671123b83412f60c590dcea", trees: 475, findings: "bb4dd87a98e39bbf1e767e44fb43fcd2bca10c5cdefde35925a4542b59687385" }, // v0.47.0
 };
+const corpus = JSON.parse(readFileSync(CORPUS, "utf8"));
+const digestOf = (id, trees) => sha256([corpus.trees.slice(0, trees).map((t) => Object.entries(t).map(([rel, text]) => [rel, corpus.texts[text]])), corpus.readings[id].slice(0, trees).map(([findings]) => findings)]);
 
 test("a released policy keeps the bytes it was released with", () => {
-  for (const [id, digest] of Object.entries(RELEASED)) {
-    assert.equal(createHash("sha256").update(JSON.stringify(ANALYSIS_POLICIES[id])).digest("hex"), digest,
+  for (const [id, { table }] of Object.entries(RELEASED)) {
+    assert.equal(sha256(ANALYSIS_POLICIES[id]), table,
       `${id} was edited. A change to what a policy refuses is a new id beside it (ADR-0118 decision 3)`);
   }
   // The changelog of a release names the policy it ships: from then on, its digest is held here.
   const changelog = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "CHANGELOG.md"), "utf8");
   const releases = changelog.slice(changelog.search(/^## \d/m));
   for (const id of Object.keys(ANALYSIS_POLICIES)) {
-    if (new RegExp(`${id}(?!\\d)`).test(releases)) assert.ok(id in RELEASED, `${id} is in a released section of CHANGELOG.md: add its digest to RELEASED`);
+    if (new RegExp(`${id}(?!\\d)`).test(releases)) assert.ok(id in RELEASED, `${id} is in a released section of CHANGELOG.md: add its digests to RELEASED`);
   }
   const unreleased = Object.keys(ANALYSIS_POLICIES).filter((id) => !(id in RELEASED));
   assert.ok(unreleased.every((id) => id === DEFAULT_ANALYSIS_POLICY), `only the current policy can await its release: ${unreleased}`);
+});
+
+test("a released policy keeps the findings it was released with, and the current one moves only when it is recorded", () => {
+  for (const [id, { trees, findings }] of Object.entries(RELEASED)) {
+    assert.equal(digestOf(id, trees), findings, `the recorded trees or findings of ${id} were edited: a released policy is never recorded again, and a new tree goes at the end`);
+  }
+  assert.deepEqual(Object.keys(corpus.readings).sort(), Object.keys(ANALYSIS_POLICIES).sort());
+  for (const [id, recorded] of Object.entries(corpus.readings)) {
+    const now = readCorpus(corpus, id, analyzeDelivery);
+    assert.equal(now.length, recorded.length, `${id}: node scripts/record-analysis-corpus.mjs`);
+    const moved = now.flatMap(({ findings, disclosed }, k) => {
+      const before = { findings: recorded[k][0], disclosed: recorded[k][1].map((n) => corpus.disclosures[n]) };
+      return JSON.stringify(before) === JSON.stringify({ findings, disclosed }) ? [] : [{ tree: k, files: Object.keys(corpus.trees[k]), before, now: { findings, disclosed } }];
+    });
+    assert.equal(moved.length, 0, `${id} reads ${moved.length} recorded trees otherwise. ${id in RELEASED ? "It is released: a change to its findings is a new id (ADR-0134 decision 3)"
+      : "If it is meant, run node scripts/record-analysis-corpus.mjs and read the diff"}: ${JSON.stringify(moved.slice(0, 2), null, 1)}`);
+  }
 });
 
 function reading(pin, files) {
