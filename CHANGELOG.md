@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### `runward-analysis/2`: a new analysis policy that reads Rust; `runward-analysis/1` stays as released (ADR-0134, proposed)
+### `runward-analysis/2`: a new analysis policy that reads Rust; `runward-analysis/1` stays as released (ADR-0134)
 
 A mission pinned on `runward-analysis/1` gets the reading 0.47.0 gives: JavaScript and TypeScript, and `.rs`
 files listed as not analysed. An earlier change on `main`, never published, had added Rust to that policy; it

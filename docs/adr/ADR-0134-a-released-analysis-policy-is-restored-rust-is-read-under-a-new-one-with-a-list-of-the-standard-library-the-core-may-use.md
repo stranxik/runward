@@ -1,12 +1,11 @@
 # ADR-0134: a released analysis policy is restored, Rust is read under a new one, with a list of the standard library the core may use
 
 **Date**: 2026-12-28
-**Status**: proposed. It repairs a breach of ADR-0118 decision 3 that no release carries, and adds
+**Status**: accepted (2026-12-28) — ratified by the maintainer in chat on 2026-12-28. It repairs a breach of ADR-0118 decision 3 that no release carries, and adds
 `runward-analysis/2`. Non-constitutional: it edits no accepted record and does not touch the zero-network,
 zero-LLM gate (ADR-0001).
-**Deciders**: the maintainer, who has not ratified this text. On 2026-12-28 they agreed on principle to a list
-of standard library modules a Rust core may use with no allowance row, asking that it fit the architecture;
-the list itself is this record's proposal. Written by an agent session: under ADR-0088 decision 4 the
+**Deciders**: the maintainer, ratified in chat on 2026-12-28, the list of decision 4 as proposed, its doubtful lines
+shown to them (`HashMap`, `Arc`, `future`, `any`, `hint`, `SocketAddr`, `println!`, `dbg!`, `include_str!`). Proposed by an agent session: under ADR-0088 decision 4 the
 maintainer is the single accountable person, and the agent's writing is disclosed throughput, not independent
 review.
 **Method**: the build of the tag `v0.47.0` and the build of this tree, run on the same trees and compared
@@ -228,7 +227,7 @@ row, `runward/analysis.md` fills with rows that say nothing, and the row that ma
 
 ## What would settle it
 
-- The maintainer reads decision 4's two tables and accepts or strikes each line; the doubtful ones are `Arc`,
+- Done on 2026-12-28: the maintainer accepted decision 4's two tables; the doubtful lines were `Arc`,
   `future`, `any`, `collections` (random order), `hint`, `SocketAddr`, and `println!` refused when written bare.
 - `test/unit/analysis-policy.test.js`: `/1` has the table of `v0.47.0` and its findings on the 475 recorded trees, and a
   tree with `.rs` files gives
