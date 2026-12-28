@@ -931,16 +931,33 @@ function languagesRead(plugins: LanguagePlugin[]): string {
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** The first path of a standard library import the policy does not give the domain core, or null when it
- *  gives them all. A glob takes everything its module holds, so an exception right under it refuses it. */
-function refusedLibraryPath(paths: readonly string[], library: CoreLibrary): string | null {
-  const under = (path: string, entry: string): boolean => path === entry || path.startsWith(`${entry}::`) || path === `${entry}!`;
-  const given = (path: string): boolean => {
-    const module = path.endsWith("::*") ? path.slice(0, -3) : path;
-    if (library.except.some((e) => under(module, e) || (module !== path && e.slice(0, e.lastIndexOf("::")) === module))) return false;
-    return library.allowed.some((a) => under(module, a));
-  };
-  return paths.find((p) => !given(p)) ?? null;
+/** Is a path of a language with `::` paths an entry, or under it? `std::panic!` is a macro of its own name. */
+const underPath = (path: string, entry: string): boolean => path === entry || path.startsWith(`${entry}::`) || path === `${entry}!`;
+const moduleOfGlob = (path: string): string => (path.endsWith("::*") ? path.slice(0, -3) : path);
+
+/** Does the policy give the domain core this path of the standard library? A glob takes everything its module
+ *  holds, so an exception right under it refuses it. */
+function givesPath(library: CoreLibrary | undefined, path: string): boolean {
+  if (!library) return false;
+  const module = moduleOfGlob(path);
+  if (library.except.some((e) => underPath(module, e) || (module !== path && e.slice(0, e.lastIndexOf("::")) === module))) return false;
+  return library.allowed.some((a) => underPath(module, a));
+}
+
+/** The capabilities a path opens in the policy's table: its own and its module's, or, for a whole module or a
+ *  glob, those of the types listed right under it (`std::process`), and for `use std::*` all of them. */
+function capabilitiesOfPath(table: Readonly<Record<string, PluginCapability>>, path: string): PluginCapability[] {
+  const module = moduleOfGlob(path);
+  const opens = (key: string): boolean => underPath(module, key) || module === "std" || /^[A-Z][A-Za-z0-9_]*$/.test(key.startsWith(`${module}::`) ? key.slice(module.length + 2) : "");
+  return [...new Set(Object.keys(table).filter((key) => key.includes("::") && opens(key)).map((key) => table[key]))];
+}
+
+/** Does a row of `runward/analysis.md` cover a path? A row naming an item covers that item and no more, a row
+ *  naming a module covers the module, and one ending in `!` the macro alone; `core::` and `alloc::` name the
+ *  `std` one. A row `std` names no module. */
+function rowCovers(row: string, path: string): boolean {
+  const named = moduleOfGlob(row.replace(/^::/, "").replace(/^(?:core|alloc)::/, "std::"));
+  return named !== "std" && (named.endsWith("!") ? path === named : underPath(moduleOfGlob(path), named));
 }
 
 function pluginMaps(plugins: LanguagePlugin[]): { sourceOwners: Map<string, LanguagePlugin>; configOwners: Map<string, LanguagePlugin> } {
@@ -993,6 +1010,7 @@ function walkScope(root: string, policy: AnalysisPolicy, allow: Allowances, plug
     let entries;
     try { entries = readdirSync(dirAbs, { withFileTypes: true }); } catch { return; }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const beside = Object.entries(policy.buildOutputBeside ?? {}).filter(([manifest]) => entries.some((e) => e.isFile() && e.name === manifest));
     const isPackageRoot = dirRel === "" || entries.some((e) => e.isFile() && e.name === "package.json");
     for (const e of entries) {
       const rel = dirRel === "" ? e.name : `${dirRel}/${e.name}`;
@@ -1007,6 +1025,8 @@ function walkScope(root: string, policy: AnalysisPolicy, allow: Allowances, plug
         if (dirRel === "" && e.name === "runward-reports") { scope.excluded.push({ path: rel, by: "runward (its own reports, deposited by its CI samples)" }); continue; }
         if (policy.excludedDirectories.includes(e.name)) { scope.excluded.push({ path: rel, by: `${policy.id} (installed dependencies or version control)` }); continue; }
         if (isPackageRoot && policy.buildOutputDirectories.includes(e.name)) { scope.excluded.push({ path: rel, by: `${policy.id} (build output beside ${dirRel === "" ? "the project root" : `${dirRel}/package.json`})` }); continue; }
+        const manifest = beside.find(([, directories]) => directories.includes(e.name))?.[0];
+        if (manifest !== undefined) { scope.excluded.push({ path: rel, by: `${policy.id} (build output beside ${dirRel === "" ? "" : `${dirRel}/`}${manifest})` }); continue; }
         const row = excludedBy(rel, true);
         if (row) { row.uses++; scope.excluded.push({ path: rel, by: `runward/${ANALYSIS_FILE}:${row.line}` }); continue; }
         if (!deliveredDirs.has(key)) continue; // nothing below it is delivered
@@ -2405,7 +2425,13 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
     if (row) row.uses++;
     return row !== undefined;
   };
-  const allowedImport = (spec: string, name: string): boolean => {
+  const allowedImport = (spec: string, name: string, paths?: readonly string[]): boolean => {
+    if (paths) {
+      // Every path needs its row: two items of one `use` can have two.
+      const rows = paths.map((p) => allow.imports.find((r) => rowCovers(r.module, p)));
+      for (const row of new Set(rows)) if (row) row.uses++;
+      return rows.every((row) => row !== undefined);
+    }
     const bare = spec.startsWith("node:") ? spec.slice(5) : spec;
     const row = allow.imports.find((r) => {
       const a = r.module.startsWith("node:") ? r.module.slice(5) : r.module;
@@ -2418,8 +2444,11 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
   // The facts each plugin produces for the files it declares it reads, memoized so a plugin can read
   // another file's facts (a star re-export follows its target) without re-reading it or looping.
   const factsByRel = new Map<string, PluginFile | null>();
+  const analysedByRel = new Map(scope.analysed.map((f) => [f.rel, f]));
+  const rustFiles = scope.analysed.filter((f) => f.plugin === rustPlugin).map((f) => f.rel);
   const ctx: PluginContext = {
     exists,
+    files: () => rustFiles,
     read: (rel) => {
       if (factsByRel.has(rel)) return factsByRel.get(rel) ?? null;
       const file = scope.analysed.find((f) => f.rel === rel);
@@ -2434,7 +2463,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
       return facts;
     },
     source: (rel) => {
-      const file = scope.analysed.find((f) => f.rel === rel);
+      const file = analysedByRel.get(rel);
       if (!file) return null;
       try { return readFileSync(file.abs, "utf8"); } catch { return null; }
     },
@@ -2464,18 +2493,36 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
     const plugin = pluginByRel.get(t.rel);
     const table = plugin ? policy.languageCapabilities?.[plugin.id] : undefined;
     if (!table) continue;
+    const library = plugin ? policy.coreLibrary?.[plugin.id] : undefined;
     for (const imp of t.imports) {
-      // A built-in is looked up as it is spelled: `core::net` holds addresses, `std::net` opens sockets.
-      const cap = table[imp.kind === "builtin" ? imp.spec : imp.module];
-      if (!cap) continue;
-      imp.capability = cap;
-      if (!t.test) t.capabilities.push({ capability: cap, line: imp.line, what: "", spec: imp.module, module: imp.module, how: imp.how, qualified: imp.qualified });
+      const signal = (capability: PluginCapability, paths: string[] | undefined): void => {
+        if (!t.test) t.capabilities.push({ capability, line: imp.line, what: "", spec: imp.module, module: imp.module, how: imp.how, qualified: imp.qualified, paths });
+      };
+      if (imp.kind !== "builtin") {
+        imp.capability = table[imp.module] ?? null;
+        if (imp.capability) signal(imp.capability, imp.paths);
+        continue;
+      }
+      // Each path of a built-in is looked up as it is spelled: `core::net` holds addresses, `std::net` opens
+      // sockets. What the policy gives the core opens nothing, and what opens nothing is left to the boundary.
+      const opened = new Map<PluginCapability, string[]>();
+      const rest: string[] = [];
+      for (const path of imp.paths ?? []) {
+        const spelled = imp.spec.startsWith("core::") ? path.replace(/^std::/, "core::") : path;
+        const capabilities = givesPath(library, path) ? [] : capabilitiesOfPath(table, spelled);
+        for (const c of capabilities) opened.set(c, [...opened.get(c) ?? [], path]);
+        if (capabilities.length === 0) rest.push(path);
+      }
+      for (const [capability, paths] of opened) signal(capability, paths);
+      if (rest.length === 0) imp.capability = [...opened.keys()][0] ?? null;
+      imp.paths = rest;
     }
   }
 
   const kindWordOf = (typeOnly: boolean, how: "static" | "dynamic" | "require"): string =>
     typeOnly ? "type-only import" : how === "static" ? "import" : how === "dynamic" ? "dynamic import" : "require call";
 
+  const declaredOutside = new Set<string>();
   for (const t of texts) {
     const rel = t.rel;
     // A test co-located in the core is a test, not core code: its framework imports are not a boundary.
@@ -2501,7 +2548,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
         const message = sig.capability === "computed-import"
           ? `loads a module whose name is computed at run time (${sig.what} with a non-literal argument): no reader of the tree can say what it loads`
           : sig.capability === "process-execution"
-            ? `imports \`${sig.spec}\`: it can spawn processes, and ${allow.file} allows no process execution in this file`
+            ? `imports \`${sig.spec}\`${sig.paths && sig.paths[0] !== sig.spec ? ` (\`${sig.paths[0]}\`)` : ""}: it can spawn processes, and ${allow.file} allows no process execution in this file`
             : sig.spec
               ? `imports \`${sig.spec}\`: it runs code built at run time, and ${allow.file} allows no code execution in this file`
               : `${sig.what}: code built at run time is executed, and ${allow.file} allows no code execution in this file`;
@@ -2513,7 +2560,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
     if (inCore) {
       for (const sig of t.capabilities) {
         if (sig.capability === "network") {
-          if (sig.spec && allowedImport(sig.spec, sig.module ?? "")) continue;
+          if (sig.spec && allowedImport(sig.spec, sig.module ?? "", sig.paths)) continue;
           if (allowedCapability(rel, "network")) continue;
           if (saidBy(sig, "network")) continue;
           const message = sig.spec
@@ -2521,10 +2568,14 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
             : `opens the network from the declared domain core (${sig.what}); ${via ?? "runward/territory.md"} binds this file to the core`;
           finding({ family: "capability", check: "network", path: rel, line: sig.line, message });
         } else if (sig.capability === "environment") {
+          if (sig.paths && allowedImport(sig.spec ?? "", sig.module ?? "", sig.paths)) continue;
           if (allowedCapability(rel, "environment")) continue;
           if (saidBy(sig, "environment")) continue;
+          const atBuild = sig.paths !== undefined && sig.paths.every((p) => /::(?:env!|option_env!?)$/.test(p));
           finding({ family: "capability", check: "environment", path: rel, line: sig.line,
-            message: `reads the process environment in the declared domain core (${via ?? "runward/territory.md"}): configuration belongs to an adapter that hands the core its values` });
+            message: atBuild
+              ? `reads the environment of the build (\`${sig.paths![0]}\`) in the declared domain core (${via ?? "runward/territory.md"}): the value is fixed when the crate is compiled, by whoever compiles it; configuration belongs to an adapter that hands the core its values`
+              : `reads the process environment in the declared domain core (${via ?? "runward/territory.md"}): configuration belongs to an adapter that hands the core its values` });
         }
       }
       const library = policy.coreLibrary?.[pluginByRel.get(rel)?.id ?? ""];
@@ -2533,7 +2584,10 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
         if (imp.kind === "relative") {
           const inside = imp.candidates.some((c) => core.has(c));
           const importPath = imp.target ?? imp.candidates[0];
-          if (!inside && !imp.unsettled && !saidBy({ qualified: imp.qualified, module: importPath }, "outside")) finding({ family: "boundary", check: "core-import-outside", path: rel, line: imp.line,
+          // The reader does not know which file it is, and discloses it.
+          if (inside || (imp.unsettled && imp.target === null)) continue;
+          if (imp.declares) { declaredOutside.add(rel); continue; }
+          if (!saidBy({ qualified: imp.qualified, module: importPath }, "outside")) finding({ family: "boundary", check: "core-import-outside", path: rel, line: imp.line,
             message: `${kindWord} of \`${imp.spec}\`${importPath ? ` (${importPath})` : " (outside the project)"}, which is outside the declared domain core (${via ?? "runward/territory.md"} binds this file to it)` });
         } else if (imp.kind === "absolute") {
           finding({ family: "boundary", check: "core-import-outside", path: rel, line: imp.line,
@@ -2542,9 +2596,10 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
           // A capability import was said once above; a network module read as a table of constants is a
           // built-in import, which still honours a `network` allowance.
           if (imp.capability !== null) continue;
-          const reached = library && imp.paths ? refusedLibraryPath(imp.paths, library) : imp.spec;
-          if (reached === null) continue;
-          if (!allowedImport(imp.spec, imp.module) && !(imp.networkModule && allowedCapability(rel, "network")) && !saidBy(imp, "builtin")) {
+          const refused = library ? imp.paths?.filter((p) => !givesPath(library, p)) : undefined;
+          if (refused?.length === 0) continue;
+          const reached = refused?.find((p) => !allow.imports.some((r) => rowCovers(r.module, p))) ?? imp.spec;
+          if (!allowedImport(imp.spec, imp.module, refused) && !(imp.networkModule && allowedCapability(rel, "network")) && !saidBy(imp, "builtin")) {
             finding({ family: "boundary", check: "core-import-builtin", path: rel, line: imp.line,
               message: `${kindWord} of ${imp.externalLabel} \`${imp.spec}\`${reached.split("::").length > 2 ? ` (\`${reached}\`)` : ""} in the declared domain core (${via ?? "runward/territory.md"}), which ${allow.file} does not allow` });
           }
@@ -2554,7 +2609,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
           // it reaches is the project's own resolution, which this policy does not read.
           hypothesis({ family: "boundary", check: "core-import-alias", path: rel, line: imp.line,
             message: `${kindWord} of the alias \`${imp.spec}\` in the declared domain core (${via ?? "runward/territory.md"}): the reading does not resolve aliases, so whether it stays inside the core is not settled` });
-        } else if (!allowedImport(imp.spec, imp.module) && !saidBy(imp, "package")) {
+        } else if (!allowedImport(imp.spec, imp.module, imp.paths) && !saidBy(imp, "package")) {
           finding({ family: "boundary", check: "core-import-package", path: rel, line: imp.line,
             message: `${kindWord} of the package \`${imp.module}\` in the declared domain core (${via ?? "runward/territory.md"}), which ${allow.file} does not allow` });
         }
@@ -2876,6 +2931,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
   }
   const coreOther = [...scope.other.values()].flat().filter((p) => core.has(p));
   if (coreOther.length > 0) reading.notAnalyzed.push({ what: "domain-core files in a language the policy does not read: their boundary is not checked", files: coreOther.length, examples: coreOther.slice(0, 3) });
+  if (declaredOutside.size > 0) reading.notAnalyzed.push({ what: "domain-core files that declare a module whose file is outside the core (`mod x;`): what they use of it is judged, the declaration alone is not", files: declaredOutside.size, examples: [...declaredOutside].slice(0, 3) });
   // One disclosure per gap id: every construction a reader did not settle is named, never silently read.
   const gaps = new Map<string, { what: string; files: string[] }>();
   for (const t of texts) {

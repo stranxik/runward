@@ -11,10 +11,13 @@ is undone, with two changes it had made to the TypeScript reading. A new mission
 `runward update` never does it.
 
 Under `runward-analysis/2`, a Rust `domain-core` may use the part of the standard library that does not reach
-outside the process (`std::fmt`, `std::collections`, `std::cmp`, `std::time::Duration`, `std::sync::Arc`…) with
+outside the process (`std::fmt`, `std::collections`, `std::cmp`, `std::time::Duration`, `std::sync::Arc`, `std::net::IpAddr`…) with
 no row in `runward/analysis.md`. Every other module (`std::io`, `std::thread`, `std::time::Instant`…) is refused
-until a row allows it. The answer is the same for a `use`, for a path written in full, and for `core::` and
-`alloc::`.
+until a row allows it, and so are the macros that print or read a file or the environment (`println!`, `dbg!`,
+`include_str!`, `env!`). The answer is the same for a `use`, for a path written in full, and for `core::` and
+`alloc::`. A row that names an item (`std::path::PathBuf`) allows that item; a row that names a module allows the
+module. Outside the core, only what starts or holds a process (`std::process::Command`, `Stdio`…) is reported as
+process execution: `ExitCode` and `std::process::exit` are not.
 
 ### Rust sources can support re-derived evidence (ADR-0133)
 
@@ -27,6 +30,10 @@ A path written in full, with no `use` (`reqwest::blocking::Client::new()`, `std:
 `crate::adapters::x()`), is judged in the domain core like the import it stands for. When a glob import, an
 included file, a macro or a module that is not delivered leaves the path open, the report says so instead of
 staying silent. Valid imports of enum variants, inline modules and a parent's private items are not refused.
+
+A module placed by `#[path = "…"]` and a file named by `include!("…")` are refused when they are outside the
+core. A file is a test when its declaration is under `#[cfg(test)]` or when it is in the package's `tests/`
+directory; a module merely called `tests` is judged like any other. `target/` beside a `Cargo.toml` is not read.
 
 ### One tagline: "Your agent says it's done. runward asks for the proof."
 

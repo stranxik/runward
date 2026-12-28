@@ -8,8 +8,8 @@
   ],
   "measuredOn": "2026-11-06",
   "thresholdSeconds": 1.5,
-  "totalSeconds": 857.8,
-  "slowSeconds": 795.6,
+  "totalSeconds": 859.1,
+  "slowSeconds": 796.8,
   "slow": [
     "test/unit/fleet-documents.test.js",
     "test/unit/run-mutation.test.js",
@@ -1358,7 +1358,7 @@
     },
     {
       "file": "test/unit/analyze-rust.test.js",
-      "seconds": 2.74,
+      "seconds": 3.96,
       "passed": true
     },
     {
@@ -1479,6 +1479,11 @@
     {
       "file": "test/unit/declared-deliverables.test.js",
       "seconds": 0.97,
+      "passed": true
+    },
+    {
+      "file": "test/unit/analysis-policy.test.js",
+      "seconds": 0.12,
       "passed": true
     }
   ]

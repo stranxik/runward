@@ -97,8 +97,9 @@ An upgrade of runward never changes the pin. To have an existing mission's Rust 
 Under `runward-analysis/2`, a Rust `domain-core` may use these parts of the standard library with no row in
 `runward/analysis.md`: values, text and numbers (`std::option`, `std::string`, `std::num`…), traits
 (`std::fmt`, `std::cmp`, `std::iter`, `std::error`…), memory the process holds (`std::collections`, `std::rc`,
-`std::cell`…), and three single items, `std::time::Duration`, `std::sync::Arc` and `std::sync::Weak`. Anything
-else (`std::io`, `std::thread`, `std::path`, the rest of `std::time` and `std::sync`…) needs a row:
+`std::cell`…), and six single items, `std::time::Duration`, `std::sync::Arc`, `std::sync::Weak`,
+`std::net::IpAddr`, `std::net::Ipv4Addr` and `std::net::Ipv6Addr`. Anything else (`std::io`, `std::thread`,
+`std::path`, the rest of `std::time` and `std::sync`, `println!`, `env!`…) needs a row:
 
 ```markdown
 ## Allowed imports in the domain core
@@ -106,10 +107,16 @@ else (`std::io`, `std::thread`, `std::path`, the rest of `std::time` and `std::s
 | Module | Why |
 |---|---|
 | `std::sync` | a lock around the in-memory index; the core starts no thread |
+| `std::path::PathBuf` | the core names files and never opens them |
 ```
 
-A row covers the `use`, the path written in full, and the `core::` and `alloc::` spellings. The full list, and
-the reason for each module left out, are in ADR-0134 decision 4.
+A row that names a module covers the module, and a row that names an item covers that item only: with the second
+row above, `std::path::Path` is still refused. A row covers the `use`, the path written in full, and the `core::`
+and `alloc::` spellings. The full list, and the reason for each module left out, are in ADR-0134 decision 4.
+
+A Rust file is a test when it is declared under `#[cfg(test)]`, or when it is in the `tests/` directory beside a
+`Cargo.toml`. Code under `#[cfg(any(test, feature = "…"))]` is judged, since a feature can bring it into a build.
+What the reading leaves open is listed in ADR-0134 decision 6, and named in the report.
 
 ## The re-derivation path, per language
 

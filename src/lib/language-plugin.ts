@@ -63,12 +63,16 @@ export interface PluginImport {
   /** How to name an external module this import reaches, for the wording of a boundary finding
    *  (`the Node.js built-in`, `the Rust standard library module`). */
   externalLabel?: string;
-  /** For a builtin import, every full path it takes in the module, a trailing `::*` for a glob (Rust:
-   *  `std::time::Duration`): a policy can tell the items of one module apart. */
+  /** For a language whose paths name items (Rust), every full path the import takes, a trailing `::*` for a
+   *  glob and a trailing `!` for a macro (`std::time::Duration`, `std::env!`, `serde::de::Visitor`): a policy
+   *  and an allowance can tell the items of one module apart. */
   paths?: string[];
-  /** The reader could not say where the import leads, and discloses it as a gap: the boundary family
-   *  does not judge it, unless what it did settle is inside the core. */
+  /** The reader could not settle the whole path, and discloses it as a gap. With a `target`, the file it
+   *  leads to is known and only the name is not: the boundary is judged. With none, nothing is. */
   unsettled?: boolean;
+  /** A module the file declares at its ordinary place (Rust: `mod x;`), not a use of it: outside the core it
+   *  is disclosed, never refused, since a crate root has to declare the modules of both sides. */
+  declares?: boolean;
   /** The module is reached by a path written in full, with no import declaration (Rust:
    *  `reqwest::get(…)`). A finding already made for the module in the file is not made twice. */
   qualified?: boolean;
@@ -82,6 +86,8 @@ export interface PluginCapabilitySignal {
   what: string;
   /** The specifier, when the signal is an import (for the import allowance). */
   spec?: string;
+  /** The full paths that open it, when the reader gives them (`PluginImport.paths`). */
+  paths?: string[];
   /** The module name, when the signal is an import (for the import allowance). */
   module?: string;
   /** How the import is written, when the signal is an import. */
@@ -163,6 +169,8 @@ export interface PluginContext {
   /** The text of another delivered, analysed file, or null: for a plugin that needs one fact of it
    *  without the reading order showing (two files that import each other). */
   source?(rel: string): string | null;
+  /** Every delivered, analysed file of this language, for a plugin whose modules are declared by other files. */
+  files?(): readonly string[];
   /** The text of a delivered configuration file (Rust: the `Cargo.toml` that names the package), or
    *  null when the tree delivers none there. */
   config?(rel: string): string | null;
@@ -178,8 +186,8 @@ export interface LanguagePlugin {
   sourceExtensions: readonly string[];
   /** The extensions it owns as configuration (read for secrets only). */
   configExtensions: readonly string[];
-  /** Whether a file, by its project-relative path, is a test of this language. */
-  isTest(rel: string): boolean;
+  /** Whether a file is a test of this language: by its path, or by what the tree says of it. */
+  isTest(rel: string, ctx: PluginContext): boolean;
   /** The cited-symbol checks this language's reader supports. `presence` is every plugin's; the
    *  `placeholder` and `empty-body` heuristics are the reference plugin's and may be absent: the
    *  family discloses what it skipped instead of silently claiming it checked. */

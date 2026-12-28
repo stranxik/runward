@@ -54,6 +54,8 @@ export interface AnalysisPolicy {
   /** Directory names set aside only at the project root or beside a `package.json`: build output.
    *  Anywhere else (a `src/build/` directory) they are read like any directory. */
   buildOutputDirectories: readonly string[];
+  /** Build output set aside beside a manifest of another ecosystem: the directory names, by manifest name. */
+  buildOutputBeside?: Readonly<Record<string, readonly string[]>>;
   /** A file is a test when its name matches one of these (basename), when it sits under a directory
    *  named in `testDirectories`, or under `__tests__`. The conventions of node:test, Jest and Vitest. */
   testFileNames: readonly string[];
@@ -72,7 +74,9 @@ export interface AnalysisPolicy {
    *  JavaScript/TypeScript reading alone, which is what `runward-analysis/1` was released with. */
   plugins?: readonly string[];
   /** ADR-0133: per-language builtin or external modules that open a capability, keyed by plugin id.
-   *  The plugin supplies the module path; the shared capability family judges it against this table. */
+   *  The plugin supplies the path; the shared capability family judges it against this table. A key covers
+   *  what is under it, and a whole module or a glob opens what the types listed right under it open: with
+   *  `std::process::Command` listed, `use std::process::*` spawns and `std::process::exit` does not. */
   languageCapabilities?: Readonly<Record<string, Readonly<Record<string, PluginCapability>>>>;
   /** ADR-0134: the standard library the domain core may use with no row in `runward/analysis.md`,
    *  because it does not reach outside the process, keyed by plugin id. */
@@ -163,8 +167,10 @@ const RUST_CORE_LIBRARY: CoreLibrary = {
     "std::future", "std::hash", "std::iter", "std::marker", "std::ops", "std::prelude",
     // Memory the process already holds.
     "std::boxed", "std::cell", "std::collections", "std::mem", "std::pin", "std::rc",
-    // Single items of modules left out: a length of time is not a clock, a shared pointer is not a lock.
+    // Single items of modules left out: a length of time is not a clock, a shared pointer is not a lock, an
+    // address opens no connection (what resolves a name, `ToSocketAddrs`, is left out).
     "std::time::Duration", "std::sync::Arc", "std::sync::Weak",
+    "std::net::IpAddr", "std::net::Ipv4Addr", "std::net::Ipv6Addr",
     // Macros that build a value, check one, or name the source. `std::panic!` is not the module `std::panic`.
     "std::assert", "std::assert_eq", "std::assert_ne", "std::cfg", "std::column", "std::compile_error", "std::concat",
     "std::debug_assert", "std::debug_assert_eq", "std::debug_assert_ne", "std::file", "std::format", "std::format_args",
@@ -180,11 +186,20 @@ const POLICY_2: AnalysisPolicy = {
   ...POLICY_1,
   id: "runward-analysis/2",
   plugins: ["javascript", "rust"],
+  buildOutputBeside: { "Cargo.toml": ["target"] },
   languageCapabilities: {
     rust: {
       "std::net": "network",
-      "std::process": "process-execution",
-      "std::env": "environment",
+      // What starts a process, and what holds one. `ExitCode`, `Termination`, `exit`, `abort` and `id` do neither.
+      "std::process::Command": "process-execution", "std::process::CommandArgs": "process-execution",
+      "std::process::CommandEnvs": "process-execution", "std::process::Child": "process-execution",
+      "std::process::ChildStdin": "process-execution", "std::process::ChildStdout": "process-execution",
+      "std::process::ChildStderr": "process-execution", "std::process::Stdio": "process-execution",
+      "std::os::unix::process": "process-execution", "std::os::windows::process": "process-execution",
+      "std::os::linux::process": "process-execution",
+      "std::env": "environment", "std::option_env": "environment",
+      // The macros, which `core` has too. `core::net` has none of the sockets of `std::net`, and is not listed.
+      "core::env": "environment", "core::option_env": "environment",
       // External crates that open the network, judged as imports (not invisible).
       "tokio": "network", "reqwest": "network", "hyper": "network",
     },

@@ -368,9 +368,9 @@ test("a qualified path to an external crate reddens the core like its `use`", ()
     ["pub fn f(){ let c = reqwest::blocking::Client::new(); }", ["capability/network:1", "boundary/core-import-package:1"]],
     ["pub fn f(){ let c = ::reqwest::Client::new(); }", ["capability/network:1", "boundary/core-import-package:1"]],
     ["pub fn f(e: reqwest::Error) {}", ["capability/network:1", "boundary/core-import-package:1"]],
-    ["pub fn f(){ println!(\"{:?}\", reqwest::get(\"x\")); }", ["capability/network:1", "boundary/core-import-package:1"]],
+    ["pub fn f(){ assert!(reqwest::get(\"x\")); }", ["capability/network:1", "boundary/core-import-package:1"]],
     ["#[tokio::main]\nasync fn main() {}", ["capability/network:1", "boundary/core-import-package:1"]],
-    ["extern crate reqwest as web;\npub fn f(){ web::get(\"x\"); }", ["capability/network:2", "boundary/core-import-package:2"]],
+    ["extern crate reqwest as web;\npub fn f(){ web::get(\"x\"); }", ["capability/network:1", "boundary/core-import-package:1"]],
     ["#[derive(serde::Serialize)]\npub struct A;", ["boundary/core-import-package:1"]],
     ["pub struct A;\nimpl ::serde::Serialize for A {}", ["boundary/core-import-package:2"]],
   ];
@@ -405,7 +405,7 @@ test("local names, language names and test-only code are no external crate", () 
     "relative paths": "pub fn f(){ crate::domain::go(); self::domain::go(); super::domain::go(); }",
     "primitives": "pub fn f(){ str::from_utf8(b\"x\"); u32::from(1u8); char::from_digit(1, 10); }",
     "comments and strings": "// reqwest::get\npub fn f() -> &'static str { \"reqwest::get()\" }",
-    "macro names": "pub fn f(){ println!(\"x\"); if !(true) {} }",
+    "macro names": "pub fn f(){ assert!(true); if !(true) {} }",
     "tool attributes": "#[rustfmt::skip]\n#[allow(clippy::all)]\npub fn f() {}",
     "raw identifier": "mod r#async;\npub fn f(){ r#async::go(); }",
     "precise capturing": "pub fn f<'a>(x: &'a u8) -> impl Sized + use<'a> { x }",
@@ -432,10 +432,10 @@ test("a crate name the reader cannot settle is disclosed, not judged and not sil
     "glob import": "use crate::domain::*;\npub fn f(){ reqwest::get(\"x\"); }",
     "included file": "include!(\"gen.rs\");\npub fn f(){ reqwest::get(\"x\"); }",
     "macro arguments": "pub fn f(){ quote! { reqwest::get(1) }; }",
-    "2015 root path": "pub fn f(){ ::domain::go(); }",
+    "root path of an edition the manifest does not give": "pub fn f(){ ::domain::go(); }",
     "own library": "pub fn f(){ my_app::go(); }",
   };
-  const more = { "code/src/domain.rs": "pub fn go() {}\n", "code/Cargo.toml": "[package]\nname = \"my-app\"\n" };
+  const more = { "code/src/domain.rs": "pub fn go() {}\n", "code/Cargo.toml": "[package]\nname = \"my-app\"\nedition.workspace = true\n" };
   for (const [what, src] of Object.entries(cases)) {
     const r = inCoreFile(`${src}\n`, more);
     assert.deepEqual(r.findings, [], `${what}: ${JSON.stringify(r.findings)}`);
@@ -472,7 +472,7 @@ test("a standard library module that reaches outside the process, or mixes both,
   for (const path of ["std::io::stdin", "std::io::Error", "std::thread::spawn", "std::time::Instant", "std::time::SystemTime", "std::sync::Mutex", "std::sync::atomic::AtomicU8",
     "std::path::Path", "std::ffi::CString", "std::os::fd::AsFd", "std::alloc::alloc", "std::ptr::read_volatile", "std::panic::catch_unwind", "std::hint::spin_loop",
     "std::task::Waker", "std::random::random", "std::backtrace::Backtrace", "std::fs::read", "std::hash::RandomState", "std::collections::hash_map::RandomState",
-    "core::ptr::read_volatile", "core::net::IpAddr", "alloc::alloc::alloc"]) {
+    "core::ptr::read_volatile", "core::net::SocketAddr", "alloc::alloc::alloc"]) {
     for (const src of both(path)) assert.deepEqual(checksOf(src), ["boundary/core-import-builtin:1"], src);
   }
   for (const [src, line] of [["use std::time::{Duration, Instant};", 1], ["use std::time;", 1], ["use std::hash::*;", 1], ["use std::collections::hash_map::*;", 1],
@@ -507,7 +507,7 @@ const OPEN_USE = "crate-relative imports that could not be resolved";
 
 test("a path to another module of the crate, written in full, is judged like its `use`", () => {
   for (const src of ["use crate::adapters::x;", "pub fn f() { crate::adapters::x(); }", "pub fn f() { super::super::adapters::x(); }", "pub fn f() { crate::adapters::E::A; }",
-    "pub fn f() { println!(\"{}\", crate::adapters::x()); }", "mod t { fn f() { super::super::super::adapters::x(); } }", "mod t { use super::super::super::adapters::x; }"]) {
+    "pub fn f() { assert!(crate::adapters::x()); }", "mod t { fn f() { super::super::super::adapters::x(); } }", "mod t { use super::super::super::adapters::x; }"]) {
     assert.deepEqual(ofA(inDomain(src)), ["boundary/core-import-outside:1"], src);
   }
   assert.deepEqual(ofA(inDomain("use crate as c;\npub fn f() { c::adapters::x(); }")), ["boundary/core-import-outside:2"]);
@@ -536,11 +536,12 @@ test("a crate path the reading cannot settle is disclosed, imported or written i
     assert.deepEqual(ofA(r), [], `${src}: ${JSON.stringify(r.findings)}`);
     assert.ok(discloses(r, words), `${src}: ${JSON.stringify(r.notAnalyzed)}`);
   }
-  // `super` is not the directory's module when the file is placed by `#[path]`.
+  // `super` is the module that places the file by `#[path]`, not the directory's.
   const placed = { "code/src/domain.rs": "pub mod kind;\n", "code/src/domain/kind.rs": "#[path = \"a.rs\"]\nmod a;\nstruct Local;\n" };
   const r = inDomain("use super::Local;", placed);
   assert.deepEqual(r.findings, [], JSON.stringify(r.findings));
-  assert.ok(discloses(r, OPEN_USE), JSON.stringify(r.notAnalyzed));
+  assert.ok(!discloses(r, OPEN_USE), JSON.stringify(r.notAnalyzed));
+  assert.deepEqual(ofA(inDomain("use super::Elsewhere;", placed)), ["linkage/import-not-exported:1"]);
 });
 
 test("a name the target does not declare still reddens; one a macro declares does not", () => {
@@ -557,5 +558,228 @@ test("a word that holds `fn` opens no item", () => {
 
 test("an allowed import does not hide a qualified path the allowance does not cover", () => {
   const f = readRust("src/lib.rs", "use serde::de::Visitor;\npub fn f(){ serde::ser::go(); serde::ser::Error::new(); }\n", ctxFor());
-  assert.deepEqual(f.imports.map((i) => [i.spec, i.qualified ?? false]), [["serde::de", false], ["serde::ser", true]]);
+  assert.deepEqual(f.imports.map((i) => [i.spec, i.qualified ?? false]), [["serde::de", false], ["serde::ser", true], ["serde::ser", true]]);
+  assert.deepEqual(f.imports.map((i) => i.paths), [["serde::de::Visitor"], ["serde::ser::go"], ["serde::ser::Error::new"]]);
+});
+
+// ── The review of 2026-12-28 (ADR-0134): each defect, its neighbours, and the valid form beside it ──────────
+
+const A = "src/domain/a.rs", M = "src/domain/mod.rs";
+const allows = (...modules) => ({ "runward/analysis.md": ["# Analysis", "", "## Allowed imports in the domain core", "", "| Module | Why |", "|---|---|",
+  ...modules.map((m) => `| \`${m}\` | a reason a reviewer can read |`), ""].join("\n") });
+/** A 2021 crate whose core is `src/domain/**`, beside adapters and a crate root outside it. */
+const probe = (files) => delivery({
+  "runward/territory.md": core("src/domain/**"), "Cargo.toml": "[package]\nname = \"probe\"\nedition = \"2021\"\n",
+  "src/lib.rs": "pub mod domain;\npub mod adapters;\n", "src/adapters/mod.rs": "pub mod raw;\npub fn go() {}\n",
+  "src/adapters/raw.rs": "pub fn connect() {}\n", [M]: "pub mod a;\n", ...files,
+});
+/** Each case: the files (a text is `src/domain/a.rs`), the findings expected as `check path:line`, and words disclosed. */
+function holds(cases) {
+  for (const [what, [given, expected, ...words]] of Object.entries(cases)) {
+    const r = probe(typeof given === "string" ? { [A]: given } : given);
+    assert.deepEqual(r.findings.map((f) => `${f.check} ${f.path.replace("src/", "")}:${f.line}`).sort(), [...expected].sort(), `${what}: ${JSON.stringify(r.findings)}`);
+    for (const w of words) assert.ok(discloses(r, w), `${what}: ${w} in ${JSON.stringify(r.notAnalyzed)}`);
+  }
+}
+const OUT = "core-import-outside", STD = "core-import-builtin", INCLUDED = "brought in by `include!`";
+
+test("F1: an inner cfg(test) covers the module it stands in, and the file only at its top", () => holds({
+  "in a nested module": ["use std::net::TcpStream;\nmod tests { #![cfg(test)]\n use std::fs; }\n", ["network domain/a.rs:1"]],
+  "code after that module": ["mod tests {\n #![cfg(test)]\n use std::fs; }\nuse std::net::TcpStream;\n", ["network domain/a.rs:4"]],
+  "at the top of the file": ["#![cfg(test)]\nuse std::fs;\n", []],
+  "a predicate that needs test": ["#![cfg(all(unix, test))]\nuse std::fs;\n", []],
+  "the same on an item": ["#[cfg(all(unix, test))]\nuse std::fs;\n", []],
+  "a predicate a feature can meet": ["#![cfg(any(test, feature = \"testing\"))]\nuse std::fs;\n", [`${STD} domain/a.rs:2`], "cfg feature-gated"],
+  "not(test)": ["#[cfg(not(test))]\nuse std::fs;\n", [`${STD} domain/a.rs:2`]],
+}));
+
+test("F2: an included file is always disclosed, and red when it is outside the core", () => holds({
+  "a literal outside": ["include!(\"../adapters/raw.rs\");\n", [`${OUT} domain/a.rs:1`], INCLUDED],
+  "a raw literal, by its std path": ["std::include!(r\"../adapters/raw.rs\");\n", [`${OUT} domain/a.rs:1`], INCLUDED],
+  "outside the project": ["include!(\"../../../shared.rs\");\n", [`${OUT} domain/a.rs:1`], INCLUDED],
+  "inside a function": ["pub fn f() -> u8 { include!(\"../adapters/raw.rs\") }\n", [`${OUT} domain/a.rs:1`], INCLUDED],
+  "generated by the build": ["include!(concat!(env!(\"OUT_DIR\"), \"/gen.rs\"));\n", [], INCLUDED],
+  "beside the file": ["include!(\"table.in\");\n", [], INCLUDED],
+  "under another name": ["use std::include as inc;\ninc!(\"../adapters/raw.rs\");\n", [`${STD} domain/a.rs:1`]],
+  "for the tests only": ["#[cfg(test)]\nmod t { include!(\"../../adapters/raw.rs\"); }\n", []],
+}));
+
+test("F3: a path that ends on a delivered file outside the core is judged, even when the name is not settled", () => {
+  const glob = { "src/adapters/mod.rs": "mod http;\npub use http::*;\n", "src/adapters/http.rs": "pub fn fetch() {}\n" };
+  holds({
+    "a use": [{ ...glob, [A]: "use crate::adapters::fetch;\n" }, [`${OUT} domain/a.rs:1`]],
+    "in full": [{ ...glob, [A]: "pub fn f() { crate::adapters::fetch() }\n" }, [`${OUT} domain/a.rs:1`]],
+    "a glob at the crate root": [{ "src/lib.rs": "pub mod domain;\npub mod adapters;\npub use adapters::*;\n", [A]: "use crate::go;\n" }, [`${OUT} domain/a.rs:1`]],
+    "a glob inside the core": [{ [M]: "pub mod a;\nmod http;\npub use http::*;\n", "src/domain/http.rs": "pub fn fetch() {}\n", [A]: "use crate::domain::fetch;\n" }, [], OPEN_USE],
+    "a module not delivered": [{ "src/lib.rs": "pub mod domain;\nmod gen;\n", [A]: "use crate::gen::x;\npub fn f() { crate::gen::y() }\n" }, [], OPEN_USE, OPEN_LOCAL],
+    "an exported macro of the core": [{ [M]: "pub mod a;\n#[macro_export]\nmacro_rules! mine { () => {} }\n", [A]: "pub fn f() { crate::mine!() }\n" }, []],
+    "an exported macro outside": [{ "src/adapters/mod.rs": "#[macro_export]\nmacro_rules! theirs { () => {} }\n", [A]: "pub fn f() { crate::theirs!() }\n" }, [`${OUT} domain/a.rs:1`]],
+  });
+});
+
+test("F4: only what spawns a process is process execution; in the core the rest stays a built-in", () => {
+  const main = (text) => ({ "src/main.rs": `${text}\n` });
+  const RED = (line) => [`process-execution main.rs:${line}`];
+  holds({
+    "ExitCode": [main("use std::process::ExitCode;\nfn main() -> ExitCode { std::process::exit(1) }"), []],
+    "the module, then exit": [main("use std::process;\nfn main() { process::exit(1) }"), []],
+    "what a process returned": [main("use std::process::{abort, id, ExitStatus, Output, Termination};"), []],
+    "Command": [main("use std::process::Command;"), RED(1)],
+    "Stdio in a group": [main("use std::{fmt, process::{exit, Stdio}};"), RED(1)],
+    "the module, then Command": [main("use std::process;\nfn main() { process::Command::new(\"x\"); }"), RED(2)],
+    "a glob": [main("use std::process::*;\nfn main() { Command::new(\"x\"); }"), RED(1)],
+    "a glob of std": [main("use std::*;\nfn main() { process::Command::new(\"x\"); }"), RED(1)],
+    "the module, never named": [main("use std::process;\nfn main() {}"), RED(1)],
+    "the operating system's extensions": [main("use std::os::unix::process::CommandExt;"), RED(1)],
+    "ExitCode in the core": ["use std::process::ExitCode;\n", [`${STD} domain/a.rs:1`]],
+    "Command in the core": ["use std::process::{exit, Command};\n", ["process-execution domain/a.rs:1", `${STD} domain/a.rs:1`]],
+  });
+});
+
+test("F5: a file is a test when its declaration says so, and `tests/` counts at the package root only", () => holds({
+  "cfg(test) mod tests;": [{ [M]: "pub mod a;\n#[cfg(test)]\nmod tests;\n", "src/domain/tests.rs": "use std::fs;\nmod deep;\n", "src/domain/tests/deep.rs": "use std::fs;\n" }, []],
+  "under any name, in an inline module": [{ [M]: "pub mod a;\n#[cfg(test)]\nmod t { mod helpers; }\n", "src/domain/t/helpers.rs": "use std::fs;\n" }, []],
+  "a delivered module called tests": [{ [M]: "pub mod a;\npub mod tests;\n", "src/domain/tests/mod.rs": "use std::fs;\n" }, [`${STD} domain/tests/mod.rs:1`]],
+  "a tests directory nothing declares": [{ "src/domain/tests/x.rs": "use std::fs;\n" }, [`${STD} domain/tests/x.rs:1`]],
+  "declared for the tests and for the build": [{ [M]: "pub mod a;\n#[cfg(test)]\n#[path = \"z.rs\"]\nmod t;\nmod z;\n", "src/domain/z.rs": "use std::fs;\n" }, [`${STD} domain/z.rs:1`]],
+  "the package's own tests": [{ "tests/it.rs": "mod common;\nuse std::process::Command;\n", "tests/common/mod.rs": "use std::process::Command;\n" }, []],
+  "borrowed by one of them": [{ "tests/it.rs": "#[path = \"../src/domain/a.rs\"]\nmod a;\n", [A]: "use std::fs;\nuse crate::domain::a;\n" }, [`${STD} domain/a.rs:1`]],
+}));
+
+test("F6, F7: a macro has one answer: bare, by its std path, through a prelude", () => {
+  for (const [name, check] of Object.entries({ env: "environment", option_env: "environment", println: STD, print: STD, eprintln: STD, eprint: STD, dbg: STD, include_str: STD, include_bytes: STD, thread_local: STD })) {
+    for (const src of [`fn f() { ${name}!("x"); }`, `fn f() { std::${name}!("x"); }`, `fn f() { std::prelude::v1::${name}!("x"); }`, `use std::prelude::v1::${name};\nfn f() { ${name}!("x"); }`,
+      `use std::${name === "env" ? "prelude::v1::env" : name} as other;\nfn f() { other!("x"); }`]) holds({ [src]: [`${src}\n`, [`${check} domain/a.rs:1`]] });
+  }
+  holds({
+    "a prelude keeps its types, its functions and its value macros": ["use std::prelude::v1::*;\nuse core::prelude::rust_2021::{drop, Vec};\nfn f() { std::prelude::v1::assert!(true); std::prelude::v1::drop(1); }\n", []],
+    "a prelude under another name": ["use std::prelude::v1 as p;\nfn f() { p::env!(\"HOME\"); }\n", ["environment domain/a.rs:2"]],
+    "the file's own macro": ["macro_rules! println { () => {} }\nfn f() { println!() }\n", []],
+    "a macro of the core": [{ "src/lib.rs": "#[macro_use]\nmod domain;\n", [M]: "macro_rules! dbg { () => {} }\npub mod a;\n", [A]: "fn f() { dbg!() }\n" }, []],
+    "a macro of another module": [{ "src/lib.rs": "#[macro_use]\nmod adapters;\nmod domain;\n", "src/adapters/mod.rs": "macro_rules! call { () => { $crate::x() } }\n", [A]: "fn f() { call!() }\n" }, [`${OUT} domain/a.rs:1`]],
+    "a macro nobody delivered defines": ["fn f() { lazy!() }\n", [], OPEN_CRATE],
+    "documentation read from a file": ["#![doc = include_str!(\"../../README.md\")]\n#[cfg_attr(docsrs, doc = include_str!(\"x.md\"))]\n#[doc = std::include_str!(\"x.md\")]\nfn f() {}\n", []],
+    "no macro call": ["fn f(env: u8, dbg: u8) -> bool { env != dbg }\n", []],
+    "a test": ["#[test]\nfn t() { println!() }\n", []],
+    "extern crate": ["extern crate openssl_sys;\nextern crate alloc;\nextern crate self as me;\n#[cfg(test)]\nextern crate rand;\n", ["core-import-package domain/a.rs:1"]],
+  });
+  assert.match(probe({ [A]: "pub const V: &str = std::env!(\"CARGO_PKG_VERSION\");\n" }).findings[0].message, /^reads the environment of the build \(`std::env!`\)/);
+  assert.match(probe({ [A]: "pub fn f() { std::env::var(\"X\"); }\n" }).findings[0].message, /^reads the process environment/);
+});
+
+test("F8: a bare `use` of a module is judged by what the file reaches through it", () => {
+  const time = "use std::time;\nfn g() { time::Duration::from_secs(1); }\n";
+  holds({
+    "a value": [time, []],
+    "with self": ["use std::time::{self, Duration};\nfn g(d: Duration) { time::Duration::from_secs(1); }\n", []],
+    "under another name": ["use std::sync as s;\nuse s::Weak;\nfn g(a: s::Arc<u8>, b: Weak<u8>) {}\n", []],
+    "a clock": [`${time}fn h() { time::Instant::now(); }\n`, [`${STD} domain/a.rs:3`]],
+    "never named": ["use std::time;\n", [`${STD} domain/a.rs:1`]],
+    "handed on": [`pub ${time}`, [`${STD} domain/a.rs:1`]],
+    "named in a macro definition": [`${time}macro_rules! now { () => { time::Instant::now() } }\n`, [`${STD} domain/a.rs:1`], "macro_rules!"],
+    "renamed twice": [`${time}use time as t;\nfn h() { t::Instant::now(); }\n`, [`${STD} domain/a.rs:4`]],
+    "from an inline module": [`${time}mod x { fn h() { super::time::Instant::now(); } }\n`, [`${STD} domain/a.rs:3`]],
+    "through its glob": [`${time}mod x { use super::*;\n fn h() { time::Instant::now(); } }\n`, [`${STD} domain/a.rs:4`]],
+    "from another file": [{ [M]: `pub mod a;\n${time}`, [A]: "fn h() { super::time::Instant::now(); }\n" }, [`${STD} domain/a.rs:1`]],
+    "imported by another file": [{ [M]: `pub mod a;\n${time}`, [A]: "use super::time;\nfn h() { time::Instant::now(); }\n" }, [`${STD} domain/a.rs:2`]],
+    "through a glob in another file": [{ [M]: `pub mod a;\n${time}`, [A]: "use super::*;\nfn h() { time::Instant::now(); }\n" }, [], OPEN_CRATE],
+    "std renamed above": [{ [M]: "pub mod a;\nuse std as s;\n", [A]: "fn h() { super::s::fs::read(\"x\"); }\n" }, [`${STD} domain/a.rs:1`]],
+    "std renamed in capitals": ["use std as S;\nfn h() { S::fs::read(\"x\"); }\n", [`${STD} domain/a.rs:2`]],
+    "the crate renamed above": [{ [M]: "pub mod a;\nuse crate as c;\n", [A]: "fn h() { super::c::adapters::go(); }\n" }, [`${OUT} domain/a.rs:1`]],
+  });
+});
+
+test("F9: a row naming an item allows that item and no more; a row naming a module allows the module", () => {
+  const cases = [
+    [["std::path::PathBuf"], "use std::path::PathBuf;\nfn f(p: std::path::PathBuf) { std::path::PathBuf::from(\"x\"); }\n", []],
+    [["std::path::PathBuf"], "use std::path::{Path, PathBuf};\n", [`${STD} domain/a.rs:1`]],
+    [["std::path::PathBuf"], "use std::path::*;\n", [`${STD} domain/a.rs:1`]],
+    [["std::path::PathBuf", "core::path::Path"], "use std::path::{Path, PathBuf};\n", []],
+    [["std::path"], "use std::path::{Path, PathBuf};\nuse std::path::*;\npub use std::path;\n", []],
+    [["std::net::SocketAddr"], "use std::net::SocketAddr;\nfn f() { std::net::TcpStream::connect(\"x\"); }\n", ["network domain/a.rs:2"]],
+    [["std::net"], "use std::net::TcpStream;\n", []],
+    [["std::env!"], "const V: &str = env!(\"V\");\nfn f() { std::env::var(\"X\"); }\n", ["environment domain/a.rs:2"]],
+    [["std::println"], "fn f() { println!(); std::println!(); eprintln!(); }\n", [`${STD} domain/a.rs:1`]],
+    [["std"], "use std::fs;\n", [`${STD} domain/a.rs:1`]],
+    [["serde::Serialize"], "use serde::{de::Visitor, Serialize};\n", ["core-import-package domain/a.rs:1"]],
+    [["serde"], "use serde::{de::Visitor, Serialize};\n", []],
+    [["tokio::sync"], "use tokio::sync::Mutex;\nfn f() { tokio::net::TcpStream::connect(\"x\"); }\n", ["core-import-package domain/a.rs:2", "network domain/a.rs:2"]],
+  ];
+  for (const [rows, src, expected] of cases) holds({ [`${rows} on ${src}`]: [{ [A]: src, ...allows(...rows) }, expected] });
+});
+
+test("N1, N7: an address is a value, what resolves a name is not; Cargo's target/ is build output", () => holds({
+  "addresses": ["use std::net::{IpAddr, Ipv4Addr};\nuse core::net::Ipv6Addr;\nfn f() { std::net::IpAddr::from([1, 2, 3, 4]); }\n", []],
+  "a resolver": ["use std::net::{IpAddr, ToSocketAddrs};\n", ["network domain/a.rs:1"]],
+  "target beside Cargo.toml": [{ "target/debug/build/x/out/gen.rs": "use std::process::Command;\n" }, []],
+  "a module called target": [{ "src/target/mod.rs": "use std::process::Command;\n" }, ["process-execution target/mod.rs:1"]],
+}));
+
+test("N3: a name a derive or an attribute macro can make is disclosed; the boundary is still judged", () => {
+  const two = (b, a) => ({ [M]: "pub mod a;\npub mod b;\n", "src/domain/b.rs": b, [A]: a });
+  holds({
+    "a derive": [two("#[derive(Clone, Builder)]\npub struct Config;\n", "use crate::domain::b::{Config, ConfigBuilder};\n"), [], OPEN_USE],
+    "an attribute macro": [two("#[automock]\npub trait Port {}\n", "use crate::domain::b::MockPort;\n"), [], OPEN_USE],
+    "the language's derives": [two("#[derive(Clone, Debug)]\n#[must_use]\npub struct Config;\n", "use crate::domain::b::ConfigBuilder;\n"), ["import-not-exported domain/a.rs:1"]],
+    "derives that write impls only": [two("use serde::Serialize;\n#[cfg_attr(feature = \"s\", derive(Serialize), serde(rename = \"c\"))]\npub struct Config;\n", "use crate::domain::b::Gone;\n"),
+      ["core-import-package domain/b.rs:1", "import-not-exported domain/a.rs:1"]],
+    "a private name": [two("#[derive(Builder)]\nstruct Config;\n", "use crate::domain::b::Config;\n"), ["import-not-exported domain/a.rs:1"]],
+    "outside the core": [{ "src/adapters/mod.rs": "#[derive(Builder)]\npub struct Config;\n", [A]: "use crate::adapters::ConfigBuilder;\n" }, [`${OUT} domain/a.rs:1`]],
+  });
+});
+
+test("N4: what a test-only attribute covers ends where its item, field or arm does", () => holds({
+  "a comma in generics": ["pub struct S {\n #[cfg(test)] pub m: HashMap<u8, std::sync::Mutex<u8>>,\n pub n: std::sync::RwLock<u8>,\n}\n", [`${STD} domain/a.rs:3`]],
+  "the same, alone": ["pub struct S {\n #[cfg(test)] pub m: HashMap<u8, std::sync::Mutex<u8>>,\n}\n", []],
+  "a function type": ["pub struct S {\n #[cfg(test)] m: Box<dyn Fn(u8, u8) -> std::io::Result<()>>,\n n: std::io::Error,\n}\n", [`${STD} domain/a.rs:3`]],
+  "a field called union": ["pub struct S {\n #[cfg(test)] union: u8,\n n: std::sync::RwLock<u8>,\n}\n", [`${STD} domain/a.rs:3`]],
+  "a comparison": ["fn f() { match x {\n #[cfg(test)] A => a < b,\n B if c > d => std::fs::read(1),\n _ => {} } }\n", [`${STD} domain/a.rs:3`]],
+  "a pattern in braces": ["fn f() { match x {\n #[cfg(test)] A { y } => std::fs::read(1),\n _ => {} } }\n", []],
+}));
+
+test("N5: code a feature can bring into a build is judged", () => holds({
+  "any(test, feature)": ["#[cfg(any(test, feature = \"testing\"))]\nmod t { use std::fs; }\n", [`${STD} domain/a.rs:2`], "cfg feature-gated"],
+}));
+
+test("N6: a literal `#[path]` is read, wins over the ordinary place, and is red when it leaves the core", () => {
+  const path = "#[path = \"../adapters/raw.rs\"]\nmod raw;\n";
+  holds({
+    "with a decoy": [{ [M]: `pub mod a;\n${path}`, "src/domain/raw.rs": "pub fn connect() {}\n", [A]: "use super::raw::connect;\n" }, [`${OUT} domain/a.rs:1`, `${OUT} domain/mod.rs:3`]],
+    "never used": [{ [M]: `pub mod a;\n${path}` }, [`${OUT} domain/mod.rs:3`]],
+    "under a cfg_attr": [{ [M]: "pub mod a;\n#[cfg_attr(unix, path = \"../adapters/raw.rs\")]\nmod raw;\n", "src/domain/raw.rs": "" }, [`${OUT} domain/mod.rs:3`]],
+    "under a cfg_attr of the tests": [{ [M]: "pub mod a;\n#[cfg_attr(test, path = \"../adapters/raw.rs\")]\nmod raw;\n", "src/domain/raw.rs": "" }, []],
+    "outside the project": [{ [M]: "pub mod a;\n#[path = \"../../../x.rs\"]\nmod raw;\n" }, [`${OUT} domain/mod.rs:3`]],
+    "in an inline module": [{ [M]: "pub mod a;\nmod x {\n #[path = \"../../adapters/raw.rs\"]\n mod raw;\n}\n" }, [`${OUT} domain/mod.rs:4`]],
+    "for the tests": [{ [M]: `pub mod a;\n#[cfg(test)]\n${path}` }, []],
+    "inside the core": [{ [M]: "pub mod a;\n#[path = \"other/file.rs\"]\nmod raw;\nstruct Mine;\n", "src/domain/other/file.rs": "use super::Mine;\npub fn connect() {}\n", [A]: "use super::raw::connect;\n" }, []],
+  });
+  // `mod x;` alone names both sides of a crate root: disclosed, and what is used of it is judged.
+  const root = { "runward/territory.md": core("src/domain/**", "src/lib.rs") };
+  holds({
+    "declared only": [root, [], "declare a module whose file is outside the core"],
+    "declared and used": [{ ...root, "src/lib.rs": "pub mod domain;\npub mod adapters;\npub fn f() { adapters::go() }\n" }, [`${OUT} lib.rs:3`]],
+  });
+});
+
+test("N8: a 2015 `use` starts at the crate root; without an edition it is disclosed; from 2018 it is a crate", () => {
+  const two = { [M]: "pub mod a;\npub mod b;\n", "src/domain/b.rs": "pub struct Y;\n", [A]: "use domain::b::Y;\nuse serde::X;\nuse adapters::go;\n" };
+  const serde = "core-import-package domain/a.rs:2";
+  holds({
+    "2015": [{ ...two, "Cargo.toml": "[package]\nname = \"p\"\n" }, [serde, `${OUT} domain/a.rs:3`]],
+    "the workspace's": [{ ...two, "Cargo.toml": "[package]\nname = \"p\"\nedition.workspace = true\n" }, [serde], OPEN_CRATE],
+    "2021": [two, ["core-import-package domain/a.rs:1", serde, "core-import-package domain/a.rs:3"]],
+  });
+});
+
+test("paths the reading used to miss beside those: attribute strings, unnamed derives, raw names, binaries", () => holds({
+  "a path in an attribute's string": ["pub struct S {\n #[serde(with = \"crate::adapters::raw\")] a: u8,\n}\n", [], "written as text in an attribute"],
+  "a derive nothing names": ["#[derive(Serialize)]\npub struct S;\n", [], OPEN_CRATE],
+  "raw identifiers": ["use r#std::fs;\nuse crate::r#adapters::go;\n", [`${STD} domain/a.rs:1`, `${OUT} domain/a.rs:2`]],
+  "a crate named like a module elsewhere in the file": ["mod x { mod serde {} }\nfn f() { serde::go() }\n", ["core-import-package domain/a.rs:2"]],
+  "a binary's own modules": [{ "src/bin/tool.rs": "mod model;\nuse crate::model::X;\n", "src/bin/model.rs": "pub struct X;\n", "runward/territory.md": core("src/**") }, []],
+}));
+
+test("an attribute's string that names the file's own items discloses nothing", () => {
+  const r = probe({ [A]: "pub struct S {\n #[serde(default = \"Kind::new\")] a: u8,\n #[serde(default = \"self::x\")] b: u8,\n #[doc = \"crate::adapters::x\"] c: u8,\n}\nfn x() -> u8 { 1 }\n" });
+  assert.ok(!discloses(r, "written as text in an attribute"), JSON.stringify(r.notAnalyzed));
 });
