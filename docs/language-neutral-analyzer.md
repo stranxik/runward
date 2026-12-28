@@ -7,7 +7,7 @@ two disagree, the ADR wins.
 
 ## Why the built-in analyzer has to stop assuming two languages
 
-The analyzer (`runward-analysis/1`, read by `src/lib/analyze.ts`) routes every delivered file by its
+Before ADR-0133, the analyzer (`runward-analysis/1`, read by `src/lib/analyze.ts`) routes every delivered file by its
 extension into three buckets: `analysedExtensions` (JavaScript and TypeScript), `configExtensions`
 (JSON, YAML, TOML and friends, read for secrets), and `otherLanguages` (a fixed map from extension to a
 name, `.rs` to `Rust` among them). Everything in the third bucket is disclosed in `reading.notAnalyzed` and
@@ -64,8 +64,8 @@ without the mutation fact, and says so, exactly as ADR-0119 decision 2 already s
 ## How `scope.other` and `notAnalyzed` change
 
 Today every non-JS/TS language lands in `scope.other: Map<string, string[]>`, and two disclosures name it:
-`"${language} source (no language plugin reads it)"` and `"domain-core files in a language
-the policy does not read: their boundary is not checked"` (lines 2814-2818 of `analyze.ts`).
+`"${language} source (the policy reads …)"`, with the languages the pinned policy reads, and `"domain-core files in a language
+the policy does not read: their boundary is not checked"` (the disclosures at the end of `analyzeDelivery`).
 
 With the seam:
 
@@ -80,7 +80,36 @@ With the seam:
   second list maintained by hand.
 
 The expected set (`analysisScope`) and the fallback both derive "which languages are unread" from the same
-single source: the plugins that shipped. A language is unread only when no plugin owns it.
+single source: the plugins the pinned policy names. A language is unread when none of them owns it.
+
+## Which policy reads Rust
+
+A released policy is never edited (ADR-0118 decision 3), so the Rust reading has its own
+([ADR-0134](adr/ADR-0134-a-released-analysis-policy-is-restored-rust-is-read-under-a-new-one-with-a-list-of-the-standard-library-the-core-may-use.md)):
+
+| Pin in `runward/scaffold-lock.json` | Reads |
+|---|---|
+| `runward-analysis/1` (0.47.0) | JavaScript and TypeScript. `.rs` files are listed as not analysed |
+| `runward-analysis/2` (what `runward init` pins) | the same, and Rust |
+
+An upgrade of runward never changes the pin. To have an existing mission's Rust read, change the line.
+
+Under `runward-analysis/2`, a Rust `domain-core` may use these parts of the standard library with no row in
+`runward/analysis.md`: values, text and numbers (`std::option`, `std::string`, `std::num`…), traits
+(`std::fmt`, `std::cmp`, `std::iter`, `std::error`…), memory the process holds (`std::collections`, `std::rc`,
+`std::cell`…), and three single items, `std::time::Duration`, `std::sync::Arc` and `std::sync::Weak`. Anything
+else (`std::io`, `std::thread`, `std::path`, the rest of `std::time` and `std::sync`…) needs a row:
+
+```markdown
+## Allowed imports in the domain core
+
+| Module | Why |
+|---|---|
+| `std::sync` | a lock around the in-memory index; the core starts no thread |
+```
+
+A row covers the `use`, the path written in full, and the `core::` and `alloc::` spellings. The full list, and
+the reason for each module left out, are in ADR-0134 decision 4.
 
 ## The re-derivation path, per language
 

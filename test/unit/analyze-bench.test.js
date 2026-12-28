@@ -47,7 +47,7 @@ const TEST_FILE = "code/test/triage.test.ts";
 test("the healthy example reads clean, and its strict verdict stays green with the analyzers on", () => {
   const r = reading(REFERENCE);
   assert.ok(r, "the example pins an analysis policy");
-  assert.equal(r.policy, "runward-analysis/1");
+  assert.equal(r.policy, "runward-analysis/2");
   assert.deepEqual(r.findings, [], JSON.stringify(r.findings, null, 2));
   assert.deepEqual(r.hypotheses, []);
   assert.equal(r.files.core, 7, "the seven files runward/territory.md binds to the domain core are read");

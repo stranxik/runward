@@ -43,11 +43,11 @@ const lockOf = (dir) => JSON.parse(readFileSync(join(dir, "runward", "scaffold-l
 const json = (r) => JSON.parse(r.stdout);
 
 test("a new mission and the example are born with the analysis policy pinned; an existing mission keeps what its lock says", () => {
-  assert.equal(lockOf(REFERENCE).analysis, "runward-analysis/1");
+  assert.equal(lockOf(REFERENCE).analysis, "runward-analysis/2");
   const blank = mkdtempSync(join(tmpdir(), "rw-analyze-new-"));
   try {
     run(blank, "init", "--yes");
-    assert.equal(lockOf(blank).analysis, "runward-analysis/1", "ADR-0118: on by default for a new mission, like the structure contract (ADR-0069)");
+    assert.equal(lockOf(blank).analysis, "runward-analysis/2", "ADR-0118: on by default for a new mission, like the structure contract (ADR-0069)");
   } finally { rmSync(blank, { recursive: true, force: true }); }
   const dir = copy((d) => {
     const lock = lockOf(d);
@@ -61,7 +61,7 @@ test("a new mission and the example are born with the analysis policy pinned; an
     lock.analysis = "runward-analysis/1";
     writeFileSync(join(dir, "runward", "scaffold-lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
     assert.equal(run(dir, "update").status, 0);
-    assert.equal(lockOf(dir).analysis, "runward-analysis/1", "and never drops it (the RWD-2026-0106 lesson)");
+    assert.equal(lockOf(dir).analysis, "runward-analysis/1", "and never drops it (the RWD-2026-0106 lesson), nor moves it to the current policy (ADR-0118 decision 3)");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -69,7 +69,7 @@ test("the green example: the payload carries the reading, and adds nothing to a 
   const j = json(run(REFERENCE, "check", "--strict", "--json"));
   assert.equal(j.exitCode, 0);
   assert.equal(j.gaps.analysis, 0);
-  assert.equal(j.analysis.policy, "runward-analysis/1");
+  assert.equal(j.analysis.policy, "runward-analysis/2");
   assert.deepEqual(j.analysis.findings, []);
   assert.equal(j.analysis.files.core, 7);
   assert.match(j.analysis.nonScope, /not a judgment that the code is good/);
@@ -131,7 +131,7 @@ test("a planted capability: refused under --strict, and named with its file and 
 
     assert.equal(run(dir, "report").status, 0);
     const html = readFileSync(join(dir, "runward", "governance", "delivery-report.html"), "utf8");
-    assert.match(html, /Delivered code, read under the analysis policy <code>runward-analysis\/1<\/code>/);
+    assert.match(html, /Delivered code, read under the analysis policy <code>runward-analysis\/2<\/code>/);
     assert.match(html, /<strong>3 finding\(s\)<\/strong>/);
     assert.match(html, /<td>analysis<\/td><td><code>code-execution<\/code><\/td>/, "each finding is a row of the conformance table");
   } finally { rmSync(dir, { recursive: true, force: true }); }

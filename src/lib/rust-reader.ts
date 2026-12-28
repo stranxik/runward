@@ -17,7 +17,9 @@
  *
  * The module model it settles: a crate root whose `lib.rs` or `main.rs` sits under a `src/` (or any)
  * directory, with file modules (`crate::a::b` resolves to `<root>/a/b.rs` or `<root>/a/b/mod.rs`,
- * `super::x` to the parent module, `self::x` to the file's own module). `pub use …::*` globs set
+ * `super::x` to the parent module, `self::x` to the module that holds it, inline modules included). A
+ * path is walked to the deepest delivered file, and what is left of it names an item of that file. One
+ * walk serves a `use` and a path written in full. `pub use …::*` globs, and items a macro generates, set
  * `exportsOpen`; named `pub use` re-exports feed the exported names.
  */
 
@@ -136,11 +138,15 @@ interface RustUse {
   alias?: string;
   line: number;
   exported: boolean;
+  /** Offset of the declaration, for the inline module that holds it. */
+  at: number;
+  /** Written `use ::a::b`: the head is a crate, whatever the file declares. */
+  global: boolean;
 }
 
 /** Expand a use tree into full paths, retaining aliases for the enclosing module's export set. */
-function useLeaves(tree: string): Array<{ path: string; alias?: string }> {
-  const leaves: Array<{ path: string; alias?: string }> = [];
+function useLeaves(tree: string): Array<{ path: string; alias?: string; global: boolean }> {
+  const leaves: Array<{ path: string; alias?: string; global: boolean }> = [];
   const prefixes: string[] = [];
   let start = 0;
   let prefix = "";
@@ -157,8 +163,8 @@ function useLeaves(tree: string): Array<{ path: string; alias?: string }> {
     if (item) {
       const [name, alias] = item.split(/\s+as\s+/);
       const leaf = name.replace(/\s/g, "");
-      const path = leaf === "self" && prefix ? prefix.slice(0, -2) : (prefix + leaf).replace(/^::/, "");
-      leaves.push({ path, alias });
+      const full = leaf === "self" && prefix ? prefix.slice(0, -2) : prefix + leaf;
+      leaves.push({ path: full.replace(/^::/, ""), alias, global: full.startsWith("::") });
     }
     if (ch === "}") prefix = prefixes.pop() ?? "";
   }
@@ -179,7 +185,7 @@ function readUses(code: string, lineStarts: number[]): RustUse[] {
     const visibility = /\bpub(?:\s*\(\s*(?:crate|super|self|in\s+[\w:\s]+)\s*\))?\s*$/;
     const exported = depth === 0 && visibility.test(code.slice(Math.max(0, start - 512), start));
     for (const leaf of useLeaves(code.slice(start + 3, end))) {
-      out.push({ ...leaf, line: lineOf(lineStarts, start), exported });
+      out.push({ ...leaf, line: lineOf(lineStarts, start), exported, at: start });
     }
     tokens.lastIndex = end + 1;
   }
@@ -191,7 +197,10 @@ function readUses(code: string, lineStarts: number[]): RustUse[] {
 function readSymbols(code: string): PluginSymbol[] {
   const out: PluginSymbol[] = [];
   const push = (name: string, exported: boolean): void => {
-    if (name && !out.some((s) => s.name === name)) out.push({ name, exported });
+    if (!name) return;
+    // A type and a function can share a name: it is exported when either is.
+    const same = out.find((s) => s.name === name);
+    if (same) same.exported ||= exported; else out.push({ name, exported });
   };
   const n = code.length;
   const skipWs = (i: number): number => { while (i < n && isSpace(code[i])) i++; return i; };
@@ -239,10 +248,13 @@ function readSymbols(code: string): PluginSymbol[] {
     for (const candidate of ["fn", "struct", "enum", "trait", "const", "static", "type", "mod", "union"]) {
       if (code.startsWith(candidate, i) && !isIdentCode(code[i + candidate.length] ?? "")) { kw = candidate; break; }
     }
-    if (!kw) { k++; continue; }
-    const nameAt = skipWs(i + kw.length);
-    const name = identAt(code, nameAt);
-    if (name === null) { k++; continue; }
+    // A word that opens no item is left whole: `poll_fn` holds no `fn`.
+    const word = /^[A-Za-z0-9_]+/.exec(code.slice(k, k + 256))![0].length;
+    if (!kw) { k += word; continue; }
+    let nameAt = skipWs(i + kw.length);
+    if (kw === "static" && /^mut\s/.test(code.slice(nameAt, nameAt + 4))) nameAt = skipWs(nameAt + 3);
+    const name = isIdentStart(code[nameAt] ?? "") ? identAt(code, nameAt) : null;
+    if (name === null) { k += word; continue; }
     push(name, exported);
     k = nameAt + name.length;
     continue;
@@ -397,67 +409,198 @@ function moduleSegsOf(fromRel: string, root: string | null): string[] | null {
   return segs;
 }
 
-/** Resolve module segments to a delivered file: `[]` → `lib.rs`/`main.rs`, else `<seg>/…` or a `mod.rs`. */
-function resolveSegs(ctx: PluginContext, root: string, segs: string[]): string | null {
-  if (segs.length === 0) {
-    for (const cand of [root === "" ? "lib.rs" : `${root}/lib.rs`, root === "" ? "main.rs" : `${root}/main.rs`]) {
-      if (ctx.exists(cand)) return cand;
-    }
-    return null;
+/** The delivered files module segments can name: `[]` → `lib.rs`/`main.rs`, else `<seg>/….rs` or a `mod.rs`. */
+function filesOfSegs(ctx: PluginContext, root: string, segs: string[]): string[] {
+  const at = (name: string): string => (root === "" ? name : `${root}/${name}`);
+  const path = segs.join("/");
+  return (segs.length === 0 ? [at("lib.rs"), at("main.rs")] : [at(`${path}.rs`), at(`${path}/mod.rs`)]).filter((f) => ctx.exists(f));
+}
+
+/** The names a delivered file declares at its top level, whatever their visibility. */
+interface RustNames {
+  names: Set<string>;
+  /** `mod x;`: a module whose code is in another file. */
+  outOfLine: Set<string>;
+  /** Items this reader does not see can be there: a glob import, an included file, a macro's items. */
+  open: boolean;
+  /** Names written inside an attribute (`#[make_varule(FooULE)]`): a macro can declare them. */
+  inAttributes: Set<string>;
+}
+
+const RELATIVE_HEADS = new Set(["crate", "self", "super"]);
+
+/** The code outside every brace: a file's own items, their bodies blanked. */
+function topLevel(code: string): string {
+  let depth = 0, out = "", from = 0;
+  for (const m of code.matchAll(/[{}]/g)) {
+    if (m[0] === "{") { if (depth++ === 0) { out += code.slice(from, m.index! + 1); from = m.index! + 1; } }
+    else if (depth > 0 && --depth === 0) from = m.index!;
   }
-  const base = root === "" ? segs.join("/") : `${root}/${segs.join("/")}`;
-  for (const cand of [`${base}.rs`, `${base}/mod.rs`]) if (ctx.exists(cand)) return cand;
+  return depth === 0 ? out + code.slice(from) : out;
+}
+
+/** `lazy_static! { … }` or an `extern` block at the top of a file: items this reader does not list. */
+function generatesItems(source: string): boolean {
+  const code = topLevel(source);
+  return /(?:^|[;}\]])\s*(?!macro_rules\b)(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*[A-Za-z_][A-Za-z0-9_]*\s*!\s*[({[]/.test(code)
+    || /(?<![A-Za-z0-9_])extern\s*\{/.test(code);
+}
+
+const namesByContext = new WeakMap<PluginContext, Map<string, RustNames | null>>();
+
+/** Read from the text, never through the target's own facts: two files that import each other would
+ *  otherwise be read differently according to which comes first. */
+function namesOfFile(ctx: PluginContext, rel: string): RustNames | null {
+  const cache = namesByContext.get(ctx) ?? new Map<string, RustNames | null>();
+  namesByContext.set(ctx, cache);
+  const known = cache.get(rel);
+  if (known !== undefined) return known;
+  const text = ctx.source?.(rel) ?? null;
+  let out: RustNames | null = null;
+  if (text !== null) {
+    const m = maskRust(text);
+    const code = blankMacroBodies(m.code);
+    const uses = readUses(code, m.lineStarts);
+    const names = new Set(readSymbols(code).map((s) => s.name));
+    for (const u of uses) if (!u.path.endsWith("*")) names.add(u.alias ?? splitPath(u.path).name);
+    for (const k of m.code.matchAll(/(?<![A-Za-z0-9_])macro_rules!\s*([A-Za-z_][A-Za-z0-9_]*)/g)) names.add(k[1]);
+    const outOfLine = new Set([...code.matchAll(OUT_OF_LINE_MOD)].map((k) => k[1]));
+    const inAttributes = new Set([...code.matchAll(/#!?\[[^\]]*\]/g)].flatMap((k) => k[0].match(IDENT) ?? []));
+    out = { names, outOfLine, inAttributes, open: uses.some((u) => u.path.endsWith("*")) || generatesItems(code) };
+  }
+  cache.set(rel, out);
+  return out;
+}
+
+const OUT_OF_LINE_MOD = /(?<![A-Za-z0-9_])mod\s+(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*;/g;
+
+/** The inline modules (`mod a { mod b { … } }`) that hold an offset, outermost first. */
+function inlineModules(code: string): (at: number) => string[] {
+  const spans: Array<{ name: string; start: number; end: number }> = [];
+  const open: Array<number | null> = [];
+  for (const m of code.matchAll(/(?<![A-Za-z0-9_#])mod\s+(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*\{|[{}]/g)) {
+    if (m[0] === "}") {
+      const span = open.pop();
+      if (span !== undefined && span !== null) spans[span].end = m.index!;
+    } else if (m[1] === undefined) open.push(null);
+    else { open.push(spans.length); spans.push({ name: m[1], start: m.index!, end: code.length }); }
+  }
+  return (at) => spans.filter((s) => s.start < at && at < s.end).map((s) => s.name);
+}
+
+/** Is a file the module its place says it is? `#[path = "x.rs"] mod y;` puts it elsewhere, and then `super`
+ *  is not the parent directory's module. Asked of the nearest delivered file above it. */
+function declaredInPlace(ctx: PluginContext, root: string, own: string[]): boolean {
+  for (let n = own.length - 1; n >= 0; n--) {
+    const above = filesOfSegs(ctx, root, own.slice(0, n));
+    if (above.length === 0) continue;
+    return above.some((f) => { const known = namesOfFile(ctx, f); return known === null || known.outOfLine.has(own[own.length - 1]); });
+  }
+  return true;
+}
+
+/** Where a `crate::`, `self::` or `super::` path leads: the deepest delivered file, how many of the
+ *  path's segments name a module on the way, and the segments left, which name an item of that file. */
+function walkPath(ctx: PluginContext, fromRel: string, inline: string[], parts: string[]): { file: string; written: number; rest: string[]; within: boolean } | null {
+  const root = findCrateRoot(ctx, fromRel.includes("/") ? fromRel.slice(0, fromRel.lastIndexOf("/")) : "");
+  const own = moduleSegsOf(fromRel, root);
+  if (root === null || own === null) return null;
+  const inPlace = own.length === 0 || declaredInPlace(ctx, root, own);
+  if (parts[0] !== "crate" && !inPlace) return null;
+  const here = own.concat(inline);
+  let base = parts[0] === "crate" ? [] : here;
+  let i = parts[0] === "super" ? 0 : 1;
+  for (; parts[i] === "super"; i++) {
+    if (base.length === 0) return null;
+    base = base.slice(0, -1);
+  }
+  const segs = base.concat(parts.slice(i));
+  for (let n = segs.length; n >= 0; n--) {
+    // A path that starts in this file's own module is this file, however the file is reached.
+    const files = n === own.length && own.every((s, k) => segs[k] === s) ? [fromRel] : filesOfSegs(ctx, root, segs.slice(0, n));
+    if (files.length === 0) continue;
+    const rest = segs.slice(n);
+    // `lib.rs` and `main.rs` side by side are two crates: the one that declares the name, else the first.
+    const file = files.find((f) => rest.length > 0 && namesOfFile(ctx, f)?.names.has(rest[0])) ?? files[0];
+    return { file, written: Math.max(i, parts.length - rest.length), rest, within: !inPlace || segs.slice(0, n).every((s, k) => here[k] === s) };
+  }
   return null;
 }
 
-/** Resolve a `use` path's module (a `crate::`/`self::`/`super::`-relative module) to a file, or null. */
-function resolveRust(ctx: PluginContext, fromRel: string, module: string): string | null {
-  const dir = fromRel.includes("/") ? fromRel.slice(0, fromRel.lastIndexOf("/")) : "";
-  const parts = module.split("::");
-  const root = findCrateRoot(ctx, dir);
-  if (parts[0] === "crate") {
-    if (root === null) return null;
-    return resolveSegs(ctx, root, parts.slice(1));
+/** The import a crate-relative path stands for, for a `use` and for a path written in full alike. What
+ *  the walk cannot settle carries `unsettled`: the reader discloses it, and the boundary does not judge it. */
+function relativeImport(ctx: PluginContext, fromRel: string, inline: string[], parts: string[], glob: boolean): Pick<PluginImport, "spec" | "module" | "target" | "candidates" | "names" | "unsettled"> {
+  const found = walkPath(ctx, fromRel, inline, parts);
+  if (found === null) {
+    const spec = (glob ? parts : parts.slice(0, -1)).join("::") || parts.join("::");
+    return { spec, module: spec, target: null, candidates: [], names: glob ? [] : [{ name: parts[parts.length - 1] }], unsettled: true };
   }
-  if (parts[0] === "self" || parts[0] === "super") {
-    const segs = moduleSegsOf(fromRel, root);
-    if (segs === null || root === null) return null;
-    let base = segs;
-    let i = 0;
-    if (parts[0] === "super") {
-      while (i < parts.length && parts[i] === "super") {
-        if (base.length === 0) return null;
-        base = base.slice(0, -1);
-        i++;
-      }
-    } else {
-      i = 1;
-    }
-    return resolveSegs(ctx, root, base.concat(parts.slice(i)));
-  }
-  return null;
+  const { file, rest, within } = found;
+  const spec = parts.slice(0, found.written).join("::");
+  const at = { spec, module: spec, target: file, candidates: [file], names: [] };
+  if (rest.length === 0 || file === fromRel) return at;
+  const known = namesOfFile(ctx, file);
+  if (known === null) return { ...at, names: [{ name: rest[0] }] };
+  // A module declared there whose file is not delivered, or sits where `#[path]` says.
+  if (known.outOfLine.has(rest[0])) return { ...at, target: null, candidates: [], unsettled: true };
+  // A private item is visible in its own module and in the modules under it.
+  if (known.names.has(rest[0])) return within ? at : { ...at, names: [{ name: rest[0] }] };
+  // An exported macro is named from the crate root wherever it is defined.
+  const root = /(?:^|\/)(?:lib|main)\.rs$/.test(file);
+  return { ...at, names: known.open || root || known.inAttributes.has(rest[0]) ? [] : [{ name: rest[0] }], unsettled: true };
 }
 
-/** Resolve an import to its module and, for an item import, the name it takes. */
-function toImport(ctx: PluginContext, fromRel: string, u: RustUse): PluginImport {
-  const parts = u.path.split("::");
+/** The path a name declared more than once in the file stands for (one per `cfg`, or per inline module). */
+const SEVERAL = "?";
+
+/** The path a `use` or a path in code stands for once the file's own names are followed: `domain::x`
+ *  after `mod domain;` is `self::domain::x`, after `use crate::domain;` it is `crate::domain::x`. */
+function followLocal(parts: string[], scope: RustScope): string[] {
+  let out = parts;
+  for (let hops = 0; hops < 8; hops++) {
+    const head = out[0];
+    if (RELATIVE_HEADS.has(head)) return out;
+    const paths = scope.bound.get(head);
+    if (paths === undefined) return out;
+    const path = paths.find((p) => p.split("::")[0] !== head);
+    if (path === undefined) return paths.length > 0 ? out : ["self", ...out];
+    if (new Set(paths).size > 1) return [SEVERAL, ...out];
+    out = [...path.split("::"), ...out.slice(1)];
+  }
+  return out;
+}
+
+/** The import a `std`, `core` or `alloc` path stands for. `module` is the `std` name of the module, so
+ *  `core::fmt` and `std::fmt` are one module to the policy and to an allowance; `spec` keeps the spelling. */
+function stdImport(segs: string[]): Pick<PluginImport, "spec" | "module" | "kind" | "target" | "candidates" | "paths" | "externalLabel"> {
+  const bare = segs[1].replace(/!$/, "");
+  return { spec: `${segs[0]}::${bare}`, module: `std::${bare}`, kind: "builtin", target: null, candidates: [], paths: [["std", ...segs.slice(1)].join("::")],
+    externalLabel: segs[0] === "std" ? "the Rust standard library module" : "the Rust core library module" };
+}
+
+/** Resolve an import to its module and, for an item import, the name it takes. Null for a `use` that only
+ *  renames the crate, `std` or a parent module: what it reaches is judged where the new name is used. */
+function toImport(ctx: PluginContext, fromRel: string, u: RustUse, scope: RustScope, inline: string[]): PluginImport | null {
+  const parts = u.global ? u.path.split("::") : followLocal(u.path.split("::"), scope);
   const first = parts[0];
-  const { module, name } = splitPath(u.path);
-  const base = { target: null, candidates: [], line: u.line, how: "static" as const, capability: null };
-  if (first === "std" || first === "core" || first === "alloc") {
-    const builtin = parts.slice(0, 2).join("::");
-    return { ...base, spec: builtin, kind: "builtin", module: builtin,
-      names: parts.length > 2 && name !== "*" ? [{ name }] : [],
-      externalLabel: first === "std" ? "the Rust standard library module" : "the Rust core library module" };
+  const glob = parts[parts.length - 1] === "*";
+  const path = glob ? parts.slice(0, -1) : parts;
+  const name = parts[parts.length - 1];
+  const base = { line: u.line, how: "static" as const, capability: null };
+  if (STD_CRATES.has(first)) {
+    if (parts.length === 1) return null;
+    return { ...base, ...stdImport(parts), names: parts.length > 2 && !glob ? [{ name }] : [] };
   }
-  if (first === "crate" || first === "self" || first === "super") {
-    const moduleTarget = name === "*" ? null : resolveRust(ctx, fromRel, u.path);
-    const spec = moduleTarget ? u.path : module || u.path;
-    const target = moduleTarget ?? resolveRust(ctx, fromRel, spec);
-    return { ...base, spec, kind: "relative", module: spec, target, candidates: target ? [target] : [],
-      names: moduleTarget || name === "*" ? [] : [{ name }] };
+  if (RELATIVE_HEADS.has(first)) {
+    if (!glob && path.every((s) => RELATIVE_HEADS.has(s))) return null;
+    return { ...base, kind: "relative", ...relativeImport(ctx, fromRel, inline, path, glob) };
   }
-  return { ...base, spec: module || u.path, kind: "package", module: first, names: name === "*" ? [] : [{ name }] };
+  if (first === SEVERAL) {
+    const spec = parts.slice(1).join("::");
+    return { ...base, kind: "relative", spec, module: spec, target: null, candidates: [], names: [], unsettled: true };
+  }
+  const { module } = splitPath(parts.join("::"));
+  return { ...base, target: null, candidates: [], spec: module || first, kind: "package", module: first, names: glob ? [] : [{ name }] };
 }
 
 /** A path written in code: `a::b`, `::a::b`. A path that goes on after a generic (`Vec<T>::x::y`) or
@@ -478,10 +621,6 @@ const ATTRIBUTE_TOOLS = new Set(["clippy", "diagnostic", "miri", "rust_analyzer"
 
 /** The crates the toolchain ships. */
 const STD_CRATES = new Set(["std", "core", "alloc"]);
-
-/** The std modules whose qualified path is judged like their `use`: each one reaches outside the
- *  process. A path into any other std module (`std::fmt::Display`) is disclosed, not judged. */
-const STD_JUDGED = new Set(["net", "process", "env", "fs"]);
 
 /** Standard macros whose arguments are plain expressions, so a path inside one is code. */
 const EXPRESSION_MACROS = new Set(["assert", "assert_eq", "assert_ne", "dbg", "debug_assert", "debug_assert_eq",
@@ -546,6 +685,8 @@ interface RustScope {
   bound: Map<string, string[]>;
   /** `extern crate a as b;`: the crate behind the local name. */
   renamed: Map<string, string>;
+  /** `mod x;`: modules declared here whose code is in another file. */
+  outOfLine: Set<string>;
   /** A glob import or an included file can bring in names this reader does not see. */
   open: boolean;
 }
@@ -554,7 +695,7 @@ interface RustScope {
 const opensScope = (path: string): boolean =>
   path.endsWith("*") && !/(?:^|::)[A-Z][A-Za-z0-9_]*::\*$/.test(path) && !/^(?:std|core|alloc)::(?:.*::)?prelude::/.test(path);
 
-function readScope(code: string, lineStarts: number[]): RustScope {
+function readScope(code: string, uses: RustUse[]): RustScope {
   const bound = new Map<string, string[]>();
   const renamed = new Map<string, string>();
   const bind = (name: string, path?: string): void => {
@@ -572,9 +713,9 @@ function readScope(code: string, lineStarts: number[]): RustScope {
   for (const m of code.matchAll(/(?<![A-Za-z0-9_#])extern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)/g)) {
     if (m[1] === "self") bind(m[2]); else renamed.set(m[2], m[1]);
   }
-  const uses = readUses(code, lineStarts);
   for (const u of uses) if (!u.path.endsWith("*")) bind(u.alias ?? splitPath(u.path).name, u.path);
-  return { bound, renamed, open: uses.some((u) => opensScope(u.path)) || /(?<![A-Za-z0-9_])include(?:_proto)?\s*!/.test(code) };
+  const outOfLine = new Set([...code.matchAll(OUT_OF_LINE_MOD)].map((m) => m[1]));
+  return { bound, renamed, outOfLine, open: uses.some((u) => opensScope(u.path)) || /(?<![A-Za-z0-9_])include(?:_proto)?\s*!/.test(code) };
 }
 
 /** The spans whose tokens are not settled as code: the arguments of a macro that is not a standard
@@ -615,23 +756,26 @@ function pathSegments(code: string, m: RegExpMatchArray): { segs: string[]; glob
   return segs.length < 2 ? null : { segs, global };
 }
 
-/** The crate a path's head names (`std` and its siblings included), `unsettled` when it can be a local
- *  name this reader does not see, or null when it is a local name. */
-function crateOf(segs: string[], global: boolean, scope: RustScope, rootModule: (name: string) => boolean): { crate: string; settled: boolean } | null {
+/** What a path's head leads to: the path with the file's own names followed (`std` and its siblings, an
+ *  external crate, a `crate::` path), `settled` false when the head can be a local name this reader does not
+ *  see, or null when the path is a local name's, judged where that name is declared or imported. */
+function readHead(segs: string[], global: boolean, scope: RustScope, rootModule: (name: string) => boolean): { segs: string[]; settled: boolean } | null {
   const head = segs[0];
   // Before the 2018 edition `::a` is the crate's own root: a module of that name leaves it open.
-  if (global) return { crate: head, settled: !rootModule(head) };
+  if (global) return { segs, settled: !rootModule(head) };
+  if (RELATIVE_HEADS.has(head)) return { segs, settled: true };
   if (!/^[a-z_]/.test(head) || LANGUAGE_HEADS.has(head)) return null;
   const crate = scope.renamed.get(head);
-  if (crate) return { crate, settled: true };
+  if (crate) return { segs: [crate, ...segs.slice(1)], settled: true };
   const paths = scope.bound.get(head);
-  // `use std as s;` names the whole crate, so `s::net::…` is read as `std::net::…`. A name bound to
-  // anything narrower was judged where it is imported.
   if (paths) {
-    const std = paths.find((p) => STD_CRATES.has(p));
-    return std ? { crate: std, settled: true } : null;
+    // `use std as s;` and `use crate as c;` name no module, so what follows them is read here. A std module
+    // is followed too (`use std::hash;` then `hash::RandomState`): the policy can tell its items apart.
+    const alias = paths.find((p) => STD_CRATES.has(p.split("::")[0]) || p.split("::").every((s) => RELATIVE_HEADS.has(s)));
+    if (alias) return { segs: [...alias.split("::"), ...segs.slice(1)], settled: true };
+    return scope.outOfLine.has(head) ? { segs: ["self", ...segs], settled: true } : null;
   }
-  return { crate: head, settled: head === "std" || !scope.open };
+  return { segs, settled: head === "std" || !scope.open };
 }
 
 /** The names the nearest `Cargo.toml` above a file gives its own package and library: from `main.rs`,
@@ -659,42 +803,72 @@ function moduleOfPath(segs: string[]): string {
   return segs.slice(0, upper === -1 ? segs.length - 1 : upper).join("::");
 }
 
-/** The paths to std and to external crates written without a `use`, as the imports they stand for, so
- *  the shared families judge both spellings alike. A path outside the language and outside the file's
- *  own names can only name a crate, or valid Rust would not compile. What keeps a head from being
- *  settled (a glob import, an included file, a macro's tokens, the package's own library) is disclosed, never judged. */
-function qualifiedImports(code: string, lineStarts: number[], rootModule: (name: string) => boolean, own: readonly string[]): { imports: PluginImport[]; gaps: PluginGap[] } {
-  const scan = blankTestOnly(code);
-  const scope = readScope(scan, lineStarts);
-  const text = blankUseDeclarations(scan);
+/** What the reading of one file's paths needs of the file and of the tree. */
+interface PathReading {
+  ctx: PluginContext;
+  rel: string;
+  /** The code, test-only items blanked. */
+  scan: string;
+  lineStarts: number[];
+  scope: RustScope;
+  inline: (at: number) => string[];
+  rootModule: (name: string) => boolean;
+  /** The package's own names. */
+  own: readonly string[];
+}
+
+/** The paths written without a `use`, as the imports they stand for, so the shared families judge both
+ *  spellings alike: to std, to an external crate, and to another module of the crate. A path outside the
+ *  language and outside the file's own names can only name a crate, or valid Rust would not compile. What
+ *  keeps a path from being settled (a glob import, an included file, a macro's tokens, the package's own
+ *  library, a module not delivered) is disclosed, never judged. */
+function qualifiedImports(r: PathReading): { imports: PluginImport[]; gaps: PluginGap[] } {
+  const text = blankUseDeclarations(r.scan);
   const spans = unsettledSpans(text);
   const imports = new Map<string, PluginImport>();
-  let stdPath = false, openPath = false;
+  let openPath = false, openLocal = false;
   let next = 0;
   for (const m of text.matchAll(PATH)) {
     const read = pathSegments(text, m);
     if (!read) continue;
     while (next < spans.length && spans[next][1] <= m.index!) next++;
     const opaque = next < spans.length && spans[next][0] <= m.index!;
-    if (opaque && ATTRIBUTE_TOOLS.has(read.segs[0])) continue;
-    if (ATTRIBUTE_TOOLS.has(read.segs[0]) && /#!?\[\s*$/.test(text.slice(Math.max(0, m.index! - 64), m.index!))) continue;
-    const found = crateOf(read.segs, read.global, scope, rootModule);
+    const before = text.slice(Math.max(0, m.index! - 64), m.index!);
+    if (ATTRIBUTE_TOOLS.has(read.segs[0]) && (opaque || /#!?\[\s*$/.test(before))) continue;
+    if (/\bpub\s*\(\s*in\s+$/.test(before)) continue; // a visibility, which reaches nothing
+    const found = readHead(read.segs, read.global, r.scope, r.rootModule);
     if (!found) continue;
-    const segs = [found.crate, ...read.segs.slice(1)];
-    const std = STD_CRATES.has(found.crate);
-    if (std && !(found.crate === "std" && segs.length > 2 && STD_JUDGED.has(segs[1]))) { stdPath = true; continue; }
-    if (!std && (opaque || !found.settled || own.includes(found.crate))) { openPath = true; continue; }
-    const spec = std ? `std::${segs[1]}` : moduleOfPath(segs);
-    if (imports.has(spec)) continue;
-    imports.set(spec, { spec, target: null, candidates: [], names: [], line: lineOf(lineStarts, m.index!), how: "static",
-      kind: std ? "builtin" : "package", module: std ? spec : found.crate, capability: null, qualified: true,
-      ...(std ? { externalLabel: "the Rust standard library module" } : {}) });
+    const { segs } = found;
+    const line = lineOf(r.lineStarts, m.index!);
+    const shared = { line, how: "static" as const, capability: null, qualified: true, names: [] };
+    const keep = (key: string, imp: PluginImport): void => { if (!imports.has(key)) imports.set(key, imp); };
+    if (RELATIVE_HEADS.has(segs[0])) {
+      if (segs.every((s) => RELATIVE_HEADS.has(s))) continue;
+      const imp = relativeImport(r.ctx, r.rel, r.inline(m.index!), segs, false);
+      if (imp.target === r.rel) continue;
+      if (opaque || imp.unsettled) openLocal = true;
+      // The names are left out: whether the item exists is the compiler's question, asked of a `use` only.
+      if (!opaque && imp.target !== null) keep(`${imp.target} ${imp.unsettled ?? false}`, { ...shared, kind: "relative", ...imp, names: [] });
+      continue;
+    }
+    if (STD_CRATES.has(segs[0])) {
+      if (!found.settled && segs[0] !== "std") { openPath = true; continue; }
+      const macro = /^\s*!(?!=)/.test(text.slice(m.index! + m[0].length, m.index! + m[0].length + 8));
+      const imp = stdImport(macro ? [...segs.slice(0, -1), `${segs[segs.length - 1]}!`] : segs);
+      keep(imp.paths![0], { ...shared, ...imp });
+      continue;
+    }
+    if (opaque || !found.settled || r.own.includes(segs[0])) { openPath = true; continue; }
+    const spec = moduleOfPath(segs);
+    keep(spec, { ...shared, spec, target: null, candidates: [], kind: "package", module: segs[0] });
   }
   const gaps: PluginGap[] = [];
-  if (stdPath) gaps.push({ id: "rust-qualified-std", coreOnly: true, what: "Rust standard library paths written in full without a `use` (outside std::net, std::process, std::env and std::fs), not judged against the domain core's boundary" });
-  if (openPath) gaps.push({ id: "rust-qualified-crate", coreOnly: true, what: "Rust paths written in full that may name an external crate (a glob import, an included file, a macro's arguments or the package's own name leave it open)" });
+  if (openLocal) gaps.push({ id: "rust-qualified-local", coreOnly: true, what: "Rust paths to the crate's own modules written in full that could not be resolved (a module not delivered, a macro's arguments, an item the reading does not see)" });
+  if (openPath) gaps.push(OPEN_CRATE_GAP);
   return { imports: [...imports.values()], gaps };
 }
+
+const OPEN_CRATE_GAP: PluginGap = { id: "rust-qualified-crate", coreOnly: true, what: "Rust paths that may name an external crate (a glob import, an included file, a macro's arguments or the package's own name leave it open)" };
 
 function isRustTest(rel: string): boolean {
   return /(?:^|\/)tests\//.test(rel);
@@ -716,41 +890,54 @@ function unresolvedMods(ctx: PluginContext, fromRel: string, code: string): stri
 export function readRust(rel: string, text: string, ctx: PluginContext): PluginFile {
   const m = maskRust(text);
   const code = blankMacroBodies(blankCfgTestRegions(m.code));
-  const uses = readUses(code, m.lineStarts);
+  const scan = blankTestOnly(code);
+  const uses = readUses(scan, m.lineStarts);
+  const scope = readScope(scan, uses);
+  const inline = inlineModules(scan);
+  const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+  const own = ownCrateNames(ctx, dir);
   const byModule = new Map<string, PluginImport>();
+  let openUse = false, macroUse = false;
+  const spans = unsettledSpans(scan);
   for (const use of uses) {
-    const imp = toImport(ctx, rel, use);
-    const key = JSON.stringify([imp.line, imp.kind, imp.spec, imp.target]);
+    const imp = toImport(ctx, rel, use, scope, inline(use.at));
+    if (imp === null) continue;
+    // The package's own library, or a type a glob import brings in: no external crate to judge.
+    if (imp.kind === "package" && (own.includes(imp.module) || (scope.open && !use.global && /^[A-Z]/.test(imp.module)))) { openUse = true; continue; }
+    // A `use` in the arguments of a macro (`cfg_if!`) is judged where it leads, not on the names: the
+    // branches of the macro can each bring the same name in from elsewhere.
+    if (imp.kind === "relative" && spans.some(([a, b]) => a < use.at && use.at < b)) { macroUse = true; imp.names = []; }
+    const key = JSON.stringify([imp.line, imp.kind, imp.spec, imp.target, imp.unsettled]);
     const existing = byModule.get(key);
-    if (existing) existing.names.push(...imp.names);
+    if (existing) { existing.names.push(...imp.names); existing.paths?.push(...imp.paths ?? []); }
     else byModule.set(key, imp);
   }
   const imports = [...byModule.values()];
   const symbols = readSymbols(code);
-  const exportsOpen = uses.some((u) => u.exported && u.path.endsWith("::*"));
+  const globReexport = uses.some((u) => u.exported && u.path.endsWith("::*"));
+  const generated = generatesItems(code);
   for (const u of uses) {
     if (!u.exported || u.path.endsWith("::*") || u.alias === "_") continue;
     const name = u.alias ?? splitPath(u.path).name;
     if (!symbols.some((s) => s.name === name)) symbols.push({ name, exported: true });
   }
   const test = isRustTest(rel);
-  const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
   const root = findCrateRoot(ctx, dir);
   const qualified = test ? { imports: [], gaps: [] }
-    : qualifiedImports(code, m.lineStarts, (name) => root !== null && resolveSegs(ctx, root, [name]) !== null, ownCrateNames(ctx, dir));
+    : qualifiedImports({ ctx, rel, scan, lineStarts: m.lineStarts, scope, inline, own, rootModule: (name) => root !== null && filesOfSegs(ctx, root, [name]).length > 0 });
   imports.push(...qualified.imports);
   const tests = readTests(m.code, m.lineStarts);
   const codeNames = new Set<string>();
   for (const k of code.matchAll(IDENT)) codeNames.add(k[0]);
 
   const gaps: PluginGap[] = [...qualified.gaps];
-  if (exportsOpen) gaps.push({ id: "rust-glob-reexport", what: "Rust glob re-exports" });
+  if (openUse && !gaps.includes(OPEN_CRATE_GAP)) gaps.push(OPEN_CRATE_GAP);
+  if (globReexport) gaps.push({ id: "rust-glob-reexport", what: "Rust glob re-exports" });
   if (hasCfgGated(m.code)) gaps.push({ id: "cfg-gated", what: "cfg feature-gated items" });
   if (tests.some((t) => t.name === null)) gaps.push({ id: "rust-generated-tests", what: "Rust test cases generated by rstest" });
   if (/(?<![A-Za-z0-9_])macro_rules!/.test(m.code)) gaps.push({ id: "macro-rules", what: "macro_rules! definitions (their bodies are not read)" });
   if (/(?<![A-Za-z0-9_])extern(?:\s+[A-Za-z_][A-Za-z0-9_]*)?\s*\{/.test(m.code)) gaps.push({ id: "ffi", what: "extern (FFI) declarations" });
-  const unresolvedImports = imports.filter((i) => i.kind === "relative" && i.target === null).map((i) => i.spec);
-  if (unresolvedImports.length > 0) gaps.push({ id: "unresolved-crate-import", what: "Rust crate-relative imports that could not be resolved" });
+  if (macroUse || imports.some((i) => i.kind === "relative" && i.unsettled && !i.qualified)) gaps.push({ id: "unresolved-crate-import", what: "Rust crate-relative imports that could not be resolved" });
   if (/\bmod\s+[A-Za-z_][A-Za-z0-9_]*\s*\{/.test(code)) {
     gaps.push({ id: "rust-inline-module", what: "Rust inline module scopes and exports" });
   }
@@ -759,7 +946,7 @@ export function readRust(rel: string, text: string, ctx: PluginContext): PluginF
 
   return {
     rel, text,
-    symbols, reExports: [], exportsOpen, imports,
+    symbols, reExports: [], exportsOpen: globReexport || generated, imports,
     capabilities: [],
     test, tests,
     codeNames,

@@ -63,6 +63,12 @@ export interface PluginImport {
   /** How to name an external module this import reaches, for the wording of a boundary finding
    *  (`the Node.js built-in`, `the Rust standard library module`). */
   externalLabel?: string;
+  /** For a builtin import, every full path it takes in the module, a trailing `::*` for a glob (Rust:
+   *  `std::time::Duration`): a policy can tell the items of one module apart. */
+  paths?: string[];
+  /** The reader could not say where the import leads, and discloses it as a gap: the boundary family
+   *  does not judge it, unless what it did settle is inside the core. */
+  unsettled?: boolean;
   /** The module is reached by a path written in full, with no import declaration (Rust:
    *  `reqwest::get(…)`). A finding already made for the module in the file is not made twice. */
   qualified?: boolean;
@@ -154,6 +160,9 @@ export interface PluginContext {
   exists(rel: string): boolean;
   /** The facts of another delivered file (memoized by the family), or null. */
   read(rel: string): PluginFile | null;
+  /** The text of another delivered, analysed file, or null: for a plugin that needs one fact of it
+   *  without the reading order showing (two files that import each other). */
+  source?(rel: string): string | null;
   /** The text of a delivered configuration file (Rust: the `Cargo.toml` that names the package), or
    *  null when the tree delivers none there. */
   config?(rel: string): string | null;

@@ -18,9 +18,9 @@ const CLI = join(ROOT, "dist", "cli.js");
 const env = { ...process.env, NO_COLOR: "1", RUNWARD_YES: "1" };
 
 // A synthetic mission, as the false-reds bench reads one: a lock pinning the policy, and the files.
-function delivery(files) {
+function delivery(files, pin = "runward-analysis/2") {
   const dir = mkdtempSync(join(tmpdir(), "rw-analyze-rust-"));
-  const lock = { version: 1, writtenBy: "test", analysis: "runward-analysis/1", files: {} };
+  const lock = { version: 1, writtenBy: "test", analysis: pin, files: {} };
   const all = { "runward/scaffold-lock.json": JSON.stringify(lock), ...files };
   for (const [rel, text] of Object.entries(all)) { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), text); }
   try { return analyzeDelivery(join(dir, "runward")); } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -148,6 +148,22 @@ test("ADR-0133: a Rust domain-core reaches re-derived under the lock and under -
     assert.equal(byLock.exitCode, 0, JSON.stringify(byLock.levels));
     assert.equal("fallback" in byLock.levels, false);
     assert.deepEqual(byLock.require, { level: "re-derived", met: true });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("ADR-0134: the same Rust mission pinned on runward-analysis/1 falls back to mechanical, as under 0.47.0, and update leaves its pin", () => {
+  const dir = rustMission();
+  try {
+    const file = join(dir, "runward", "scaffold-lock.json");
+    const lock = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(lock.analysis, "runward-analysis/2", "init pins the current policy");
+    writeFileSync(file, `${JSON.stringify({ ...lock, analysis: "runward-analysis/1" }, null, 2)}\n`);
+    const j = JSON.parse(spawnSync(process.execPath, [CLI, "check", "--strict", "--json"], { cwd: dir, env, encoding: "utf8" }).stdout);
+    assert.equal(j.exitCode, 0, JSON.stringify(j.levels));
+    assert.equal(j.levels.fallback, "re-derived: not reachable, Rust is not analysed; this run requires mechanical");
+    assert.ok(j.analysis.notAnalyzed.some((n) => n.what === "Rust source (the policy reads JavaScript and TypeScript)" && n.files === 2), JSON.stringify(j.analysis.notAnalyzed));
+    execFileSync(process.execPath, [CLI, "--yes", "update"], { cwd: dir, env, stdio: "pipe" });
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).analysis, "runward-analysis/1");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -346,7 +362,6 @@ test("a delivered Cargo workspace is disclosed even when local file imports reso
 const inCoreFile = (src, more = {}) => delivery({ "runward/territory.md": core("code/src/**"), "code/src/lib.rs": src, ...more });
 const discloses = (r, words) => r.notAnalyzed.some((n) => n.what.includes(words));
 const OPEN_CRATE = "may name an external crate";
-const OPEN_STD = "standard library paths written in full";
 
 test("a qualified path to an external crate reddens the core like its `use`", () => {
   const cases = [
@@ -401,7 +416,7 @@ test("local names, language names and test-only code are no external crate", () 
   for (const [what, src] of Object.entries(cases)) {
     const r = inCoreFile(`${src}\n`, { "code/src/domain.rs": "pub mod inner;\npub fn go() {}\n", "code/src/domain/inner.rs": "pub fn go() {}\n" });
     assert.deepEqual(r.findings, [], `${what}: ${JSON.stringify(r.findings)}`);
-    assert.ok(!discloses(r, OPEN_CRATE) && !discloses(r, OPEN_STD), `${what}: ${JSON.stringify(r.notAnalyzed)}`);
+    assert.ok(!discloses(r, OPEN_CRATE), `${what}: ${JSON.stringify(r.notAnalyzed)}`);
   }
 });
 
@@ -433,13 +448,111 @@ test("a crate name the reader cannot settle is disclosed, not judged and not sil
   }
 });
 
-test("a qualified path to another std module is disclosed for a core file only", () => {
-  const src = "pub struct A;\nimpl std::fmt::Display for A {}\n";
-  const r = inCoreFile(src);
+// ADR-0134: the standard library the core may use with no row, and everything else, in both spellings.
+const checksOf = (src, more) => at(inCoreFile(`${src}\n`, more), "code/src/lib.rs");
+const both = (path) => [`use ${path};`, `pub fn f() { let _ = ${path}; }`];
+
+test("a core that only uses the pure standard library is green in both spellings, under std, core and alloc", () => {
+  for (const path of ["std::fmt::Display", "std::collections::HashMap", "std::collections::hash_map::Entry", "std::cmp::Ordering", "std::cell::RefCell",
+    "std::rc::Rc", "std::hash::Hash", "std::f64::consts::PI", "std::future::Future", "std::time::Duration", "std::sync::Arc", "std::mem::swap",
+    "core::fmt::Display", "core::time::Duration", "alloc::vec::Vec", "alloc::collections::BTreeMap", "alloc::sync::Arc"]) {
+    for (const src of both(path)) {
+      const r = inCoreFile(`${src}\n`);
+      assert.deepEqual(r.findings, [], `${src}: ${JSON.stringify(r.findings)}`);
+      assert.ok(!r.notAnalyzed.some((n) => n.what.includes("Rust paths")), `${src}: ${JSON.stringify(r.notAnalyzed)}`);
+    }
+  }
+  for (const src of ["use std::cmp::Ordering::*;", "use std::fmt::{self, Display};\npub fn f(x: &mut fmt::Formatter) {}", "use std::collections::*;", "use std::time::{Duration};",
+    "use std::hash;\npub fn f<T: hash::Hash>(t: T) {}", "use std as s;\npub fn f(x: s::fmt::Error) {}", "pub fn f() { std::panic!(\"x\"); std::format!(\"x\"); std::assert_eq!(1, 1); }"]) {
+    assert.deepEqual(checksOf(src), [], src);
+  }
+});
+
+test("a standard library module that reaches outside the process, or mixes both, is red in both spellings", () => {
+  for (const path of ["std::io::stdin", "std::io::Error", "std::thread::spawn", "std::time::Instant", "std::time::SystemTime", "std::sync::Mutex", "std::sync::atomic::AtomicU8",
+    "std::path::Path", "std::ffi::CString", "std::os::fd::AsFd", "std::alloc::alloc", "std::ptr::read_volatile", "std::panic::catch_unwind", "std::hint::spin_loop",
+    "std::task::Waker", "std::random::random", "std::backtrace::Backtrace", "std::fs::read", "std::hash::RandomState", "std::collections::hash_map::RandomState",
+    "core::ptr::read_volatile", "core::net::IpAddr", "alloc::alloc::alloc"]) {
+    for (const src of both(path)) assert.deepEqual(checksOf(src), ["boundary/core-import-builtin:1"], src);
+  }
+  for (const [src, line] of [["use std::time::{Duration, Instant};", 1], ["use std::time;", 1], ["use std::hash::*;", 1], ["use std::collections::hash_map::*;", 1],
+    ["use std::hash;\npub fn f() { hash::RandomState::new(); }", 2], ["use std::collections::hash_map;\npub fn f() { hash_map::RandomState::new(); }", 2],
+    ["pub fn f(d: std::time::Duration) {}\npub fn g() { std::time::Instant::now(); }", 2], ["pub fn f() { std::println!(\"x\"); }", 1]]) {
+    assert.deepEqual(checksOf(src), [`boundary/core-import-builtin:${line}`], src);
+  }
+  const r = inCoreFile("use std::time::{Duration, Instant};\n");
+  assert.match(r.findings[0].message, /module `std::time` \(`std::time::Instant`\) in the declared domain core/);
+});
+
+test("one row of analysis.md allows a module in both spellings, `core` and `alloc` included; outside the core nothing is judged", () => {
+  const row = { "runward/analysis.md": "# Analysis\n\n## Allowed imports in the domain core\n\n| Module | Why |\n|---|---|\n| `std::sync` | a lock around an in-memory index, no other thread is started |\n" };
+  for (const src of [...both("std::sync::Mutex"), ...both("core::sync::atomic::AtomicU8")]) assert.deepEqual(checksOf(src, row), [], src);
+  const outside = delivery({ "runward/territory.md": core("code/other/**"), "code/src/lib.rs": both("std::thread::spawn").join("\n") });
+  assert.deepEqual(outside.findings, []);
+});
+
+/** A core under `src/domain` beside an adapter and the crate root, both outside it. */
+const inDomain = (src, more = {}) => delivery({
+  "runward/territory.md": core("code/src/domain/**", "code/src/domain.rs"),
+  "code/src/lib.rs": "pub mod domain;\npub mod adapters;\n",
+  "code/src/adapters.rs": "pub mod db;\npub fn x() {}\npub enum E { A }\n",
+  "code/src/adapters/db.rs": "pub fn q() {}\n",
+  "code/src/domain.rs": "pub mod a;\npub mod kind;\nstruct Private;\nfn helper() {}\npub enum Kind { A, B }\npub mod inner { pub struct In; }\n",
+  "code/src/domain/kind.rs": "pub struct K;\n",
+  "code/src/domain/a.rs": `${src}\n`, ...more,
+});
+const ofA = (r) => at(r, "code/src/domain/a.rs");
+const OPEN_LOCAL = "the crate's own modules written in full";
+const OPEN_USE = "crate-relative imports that could not be resolved";
+
+test("a path to another module of the crate, written in full, is judged like its `use`", () => {
+  for (const src of ["use crate::adapters::x;", "pub fn f() { crate::adapters::x(); }", "pub fn f() { super::super::adapters::x(); }", "pub fn f() { crate::adapters::E::A; }",
+    "pub fn f() { println!(\"{}\", crate::adapters::x()); }", "mod t { fn f() { super::super::super::adapters::x(); } }", "mod t { use super::super::super::adapters::x; }"]) {
+    assert.deepEqual(ofA(inDomain(src)), ["boundary/core-import-outside:1"], src);
+  }
+  assert.deepEqual(ofA(inDomain("use crate as c;\npub fn f() { c::adapters::x(); }")), ["boundary/core-import-outside:2"]);
+  // One finding for one module, the import's; another module is another finding.
+  assert.deepEqual(ofA(inDomain("use crate::adapters::x;\npub fn f() { crate::adapters::x();\n crate::adapters::db::q(); }")), ["boundary/core-import-outside:1", "boundary/core-import-outside:3"]);
+  assert.match(inDomain("pub fn f() { crate::adapters::x(); }").findings[0].message, /import of `crate::adapters` \(code\/src\/adapters\.rs\)/);
+});
+
+test("valid Rust that stays in the core has no finding, imported or written in full", () => {
+  for (const src of ["use crate::domain::Kind::{A, B};", "use crate::domain::Kind::*;", "use super::{Private, helper};", "use crate::domain::Private;", "use crate::domain::inner::In;",
+    "mod sub { pub fn z() {} }\nuse sub::z;", "enum Q { A }\nuse Q::A;", "enum Q { A }\nuse self::Q::*;", "use crate::domain;\nuse domain::Kind;", "use super::*;",
+    "fn g() {}\nmod t { fn f() { super::g(); super::super::helper(); super::super::super::domain::helper(); } }",
+    "pub fn f() { crate::domain::kind::K; super::helper(); self::g(); crate::domain::Kind::A; super::super::domain::kind::K; crate::domain::inner::In; }\nfn g() {}",
+    "pub(in crate::domain) fn f() {}", "#[cfg(test)]\nuse crate::adapters::x;", "#[cfg(test)]\nfn f() { crate::adapters::x(); }"]) {
+    const r = inDomain(src);
+    assert.deepEqual(r.findings, [], `${src}: ${JSON.stringify(r.findings)}`);
+    assert.ok(!discloses(r, OPEN_LOCAL) && !discloses(r, OPEN_USE), `${src}: ${JSON.stringify(r.notAnalyzed)}`);
+  }
+});
+
+test("a crate path the reading cannot settle is disclosed, imported or written in full, never judged", () => {
+  const moved = { "code/src/lib.rs": "pub mod domain;\n#[path = \"elsewhere/x.rs\"]\npub mod gone;\n" };
+  for (const [src, words] of [["use crate::gone::x;", OPEN_USE], ["pub fn f() { crate::gone::x(); }", OPEN_LOCAL], ["pub fn f() { crate::exported!(); }", OPEN_LOCAL],
+    ["pub fn f() { quote! { crate::adapters::x() }; }", OPEN_LOCAL]]) {
+    const r = inDomain(src, moved);
+    assert.deepEqual(ofA(r), [], `${src}: ${JSON.stringify(r.findings)}`);
+    assert.ok(discloses(r, words), `${src}: ${JSON.stringify(r.notAnalyzed)}`);
+  }
+  // `super` is not the directory's module when the file is placed by `#[path]`.
+  const placed = { "code/src/domain.rs": "pub mod kind;\n", "code/src/domain/kind.rs": "#[path = \"a.rs\"]\nmod a;\nstruct Local;\n" };
+  const r = inDomain("use super::Local;", placed);
   assert.deepEqual(r.findings, [], JSON.stringify(r.findings));
-  assert.ok(discloses(r, OPEN_STD), JSON.stringify(r.notAnalyzed));
-  const outside = delivery({ "runward/territory.md": core("code/other/**"), "code/src/lib.rs": src });
-  assert.ok(!discloses(outside, OPEN_STD), JSON.stringify(outside.notAnalyzed));
+  assert.ok(discloses(r, OPEN_USE), JSON.stringify(r.notAnalyzed));
+});
+
+test("a name the target does not declare still reddens; one a macro declares does not", () => {
+  assert.deepEqual(ofA(inDomain("use crate::domain::kind::Gone;")), ["linkage/import-not-exported:1"]);
+  for (const kind of ["lazy_static! { pub static ref G: u8 = 1; }\n", "#[make_varule(G)]\npub struct K;\n", "extern \"C\" { pub fn G(); }\n", "pub static mut G: u8 = 0;\n"]) {
+    assert.deepEqual(inDomain("use crate::domain::kind::G;", { "code/src/domain/kind.rs": kind }).findings, [], kind);
+  }
+});
+
+test("a word that holds `fn` opens no item", () => {
+  const f = readRust("src/lib.rs", "use std::future::poll_fn;\n\npub(crate) async fn read() {}\nfn Pair() {}\npub struct Pair;\n", ctxFor());
+  assert.deepEqual(f.symbols.filter((s) => s.exported).map((s) => s.name), ["read", "Pair"]);
 });
 
 test("an allowed import does not hide a qualified path the allowance does not cover", () => {

@@ -2,15 +2,31 @@
 
 ## Unreleased
 
+### `runward-analysis/2`: a new analysis policy that reads Rust; `runward-analysis/1` stays as released (ADR-0134, proposed)
+
+A mission pinned on `runward-analysis/1` gets the reading 0.47.0 gives: JavaScript and TypeScript, and `.rs`
+files listed as not analysed. An earlier change on `main`, never published, had added Rust to that policy; it
+is undone, with two changes it had made to the TypeScript reading. A new mission and the example pin
+`runward-analysis/2`. To move an existing mission, change `"analysis"` in `runward/scaffold-lock.json`:
+`runward update` never does it.
+
+Under `runward-analysis/2`, a Rust `domain-core` may use the part of the standard library that does not reach
+outside the process (`std::fmt`, `std::collections`, `std::cmp`, `std::time::Duration`, `std::sync::Arc`…) with
+no row in `runward/analysis.md`. Every other module (`std::io`, `std::thread`, `std::time::Instant`…) is refused
+until a row allows it. The answer is the same for a `use`, for a path written in full, and for `core::` and
+`alloc::`.
+
 ### Rust sources can support re-derived evidence (ADR-0133)
 
-The static analyzer reads Rust imports, exports and test names alongside JavaScript and TypeScript.
+Under `runward-analysis/2`, the static analyzer reads Rust imports, exports and test names alongside JavaScript
+and TypeScript.
 A Rust mission can re-derive cited symbols and import links. The report names the constructs the
 reader leaves unresolved and the checks that are specific to JavaScript and TypeScript.
 
-A path written in full, with no `use` (`reqwest::blocking::Client::new()`, `std::fs::read`), is judged in the
-domain core like the import it stands for. When a glob import, an included file or a macro leaves the crate's
-name open, and for the other `std` modules, the report says so instead of staying silent.
+A path written in full, with no `use` (`reqwest::blocking::Client::new()`, `std::fs::read`,
+`crate::adapters::x()`), is judged in the domain core like the import it stands for. When a glob import, an
+included file, a macro or a module that is not delivered leaves the path open, the report says so instead of
+staying silent. Valid imports of enum variants, inline modules and a parent's private items are not refused.
 
 ### One tagline: "Your agent says it's done. runward asks for the proof."
 

@@ -27,7 +27,7 @@
  */
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
-import { ANALYSIS_POLICIES, DEFAULT_ANALYSIS_POLICY, type AnalysisPolicy } from "./analysis-policy.js";
+import { ANALYSIS_POLICIES, DEFAULT_ANALYSIS_POLICY, type AnalysisPolicy, type CoreLibrary } from "./analysis-policy.js";
 import { applyTerritoryMap, readTerritoryMap, type TerritoryMap } from "./territory-map.js";
 import { globMatcher, normalizeForPath } from "./rules.js";
 import { GATED_DELIVERABLES, readManifest } from "./conformance.js";
@@ -847,13 +847,15 @@ function readJavaScript(rel: string, text: string, ctx: PluginContext, policy: A
     }
     const mk = moduleKind(imp.spec, policy);
     const r = mk.kind === "relative" ? resolve(imp.spec) : null;
-    const cap = mk.kind === "builtin" && !imp.typeOnly
+    const cap = mk.kind === "builtin"
       ? policy.processExecutionModules.includes(mk.name) ? "process-execution"
         : policy.codeExecutionModules.includes(mk.name) ? "code-execution"
           : null
       : null;
     const opensNet = mk.kind === "builtin" && policy.networkModules.includes(mk.name) && opensNetwork(m, imp, mk.name);
-    if (cap && !test) capabilities.push({ capability: cap, line: at(imp.index), what: "", spec: imp.spec, module: mk.name, how: imp.how === "static" ? "static" : imp.how === "dynamic" ? "dynamic" : "require" });
+    // A type-only import runs nothing: no signal. It keeps the capability, so the boundary family leaves it
+    // to the capability family, as it has since 0.47.0.
+    if (cap && !imp.typeOnly && !test) capabilities.push({ capability: cap, line: at(imp.index), what: "", spec: imp.spec, module: mk.name, how: imp.how === "static" ? "static" : imp.how === "dynamic" ? "dynamic" : "require" });
     if (opensNet && !test) capabilities.push({ capability: "network", line: at(imp.index), what: "", spec: imp.spec, module: mk.name, how: imp.how === "static" ? "static" : imp.how === "dynamic" ? "dynamic" : "require", typeOnly: imp.typeOnly });
     pluginImports.push({
       spec: imp.spec,
@@ -883,7 +885,7 @@ function readJavaScript(rel: string, text: string, ctx: PluginContext, policy: A
   }
 
   const codeNames = new Set<string>();
-  for (const k of m.code.matchAll(/[A-Za-z_$][\w$]*/g)) codeNames.add(k[0]);
+  for (const k of m.code.matchAll(/(?<![\w$])[A-Za-z_$][\w$]*/g)) codeNames.add(k[0]);
 
   const tests = test ? testCases(text, m).map((c) => ({ name: c.name, skipped: c.skipped, body: c.body, line: c.line })) : [];
   // A JavaScript file shipped with its declaration file: the types live in the declaration.
@@ -914,11 +916,31 @@ function javascriptPlugin(policy: AnalysisPolicy): LanguagePlugin {
   };
 }
 
-/** The plugins this version ships (ADR-0133 decision 5: the JavaScript/TypeScript reference and Rust).
- *  A language is read exactly when a plugin owns one of its extensions, and unread otherwise: the
- *  expected set and the language fallback both learn coverage from this one list. */
+/** The plugins the pinned policy names (ADR-0134), among those this version ships (ADR-0133 decision 5: the
+ *  JavaScript/TypeScript reference and Rust). A language is read exactly when one of them owns its
+ *  extension, and unread otherwise: the expected set and the language fallback both learn coverage from
+ *  this one list. A plugin that ships later reads nothing for a mission until a policy names it. */
 function languagePlugins(policy: AnalysisPolicy): LanguagePlugin[] {
-  return [javascriptPlugin(policy), rustPlugin];
+  const named = policy.plugins ?? ["javascript"];
+  return [javascriptPlugin(policy), rustPlugin].filter((p) => named.includes(p.id));
+}
+
+/** The languages the plugins read, as a disclosure names them. */
+function languagesRead(plugins: LanguagePlugin[]): string {
+  const names = plugins.flatMap((p) => p.language.split(" and "));
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The first path of a standard library import the policy does not give the domain core, or null when it
+ *  gives them all. A glob takes everything its module holds, so an exception right under it refuses it. */
+function refusedLibraryPath(paths: readonly string[], library: CoreLibrary): string | null {
+  const under = (path: string, entry: string): boolean => path === entry || path.startsWith(`${entry}::`) || path === `${entry}!`;
+  const given = (path: string): boolean => {
+    const module = path.endsWith("::*") ? path.slice(0, -3) : path;
+    if (library.except.some((e) => under(module, e) || (module !== path && e.slice(0, e.lastIndexOf("::")) === module))) return false;
+    return library.allowed.some((a) => under(module, a));
+  };
+  return paths.find((p) => !given(p)) ?? null;
 }
 
 function pluginMaps(plugins: LanguagePlugin[]): { sourceOwners: Map<string, LanguagePlugin>; configOwners: Map<string, LanguagePlugin> } {
@@ -2363,7 +2385,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
     reading.findings.push({ family: "policy", check: "policy-unknown", path: "runward/scaffold-lock.json", line: null,
       message: typeof pin.raw === "string"
         ? `pins the analysis policy \`${pin.raw}\`, which this runward version does not ship (it ships: ${known}). Nothing was read: the gate refuses rather than read the code under a policy the mission did not pin`
-        : `declares \`analysis\` as ${policyId}, which is not a policy id (it ships: ${known}). Nothing was read: pin one, e.g. "analysis": "${Object.keys(ANALYSIS_POLICIES)[0]}"` });
+        : `declares \`analysis\` as ${policyId}, which is not a policy id (it ships: ${known}). Nothing was read: pin one, e.g. "analysis": "${DEFAULT_ANALYSIS_POLICY}"` });
     return reading;
   }
 
@@ -2411,6 +2433,11 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
       factsByRel.set(rel, facts);
       return facts;
     },
+    source: (rel) => {
+      const file = scope.analysed.find((f) => f.rel === rel);
+      if (!file) return null;
+      try { return readFileSync(file.abs, "utf8"); } catch { return null; }
+    },
     config: (rel) => {
       const file = scope.config.find((f) => f.rel === rel);
       if (!file) return null;
@@ -2435,10 +2462,11 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
   for (const t of texts) {
     if ("js" in t) continue; // the reference plugin classifies its own, from the policy lists
     const plugin = pluginByRel.get(t.rel);
-    const table = plugin ? policy.languageCapabilities[plugin.id] : undefined;
+    const table = plugin ? policy.languageCapabilities?.[plugin.id] : undefined;
     if (!table) continue;
     for (const imp of t.imports) {
-      const cap = table[imp.module];
+      // A built-in is looked up as it is spelled: `core::net` holds addresses, `std::net` opens sockets.
+      const cap = table[imp.kind === "builtin" ? imp.spec : imp.module];
       if (!cap) continue;
       imp.capability = cap;
       if (!t.test) t.capabilities.push({ capability: cap, line: imp.line, what: "", spec: imp.module, module: imp.module, how: imp.how, qualified: imp.qualified });
@@ -2499,12 +2527,13 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
             message: `reads the process environment in the declared domain core (${via ?? "runward/territory.md"}): configuration belongs to an adapter that hands the core its values` });
         }
       }
+      const library = policy.coreLibrary?.[pluginByRel.get(rel)?.id ?? ""];
       for (const imp of t.imports) {
         const kindWord = kindWordOf(imp.typeOnly ?? false, imp.how);
         if (imp.kind === "relative") {
           const inside = imp.candidates.some((c) => core.has(c));
           const importPath = imp.target ?? imp.candidates[0];
-          if (!inside) finding({ family: "boundary", check: "core-import-outside", path: rel, line: imp.line,
+          if (!inside && !imp.unsettled && !saidBy({ qualified: imp.qualified, module: importPath }, "outside")) finding({ family: "boundary", check: "core-import-outside", path: rel, line: imp.line,
             message: `${kindWord} of \`${imp.spec}\`${importPath ? ` (${importPath})` : " (outside the project)"}, which is outside the declared domain core (${via ?? "runward/territory.md"} binds this file to it)` });
         } else if (imp.kind === "absolute") {
           finding({ family: "boundary", check: "core-import-outside", path: rel, line: imp.line,
@@ -2513,9 +2542,11 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
           // A capability import was said once above; a network module read as a table of constants is a
           // built-in import, which still honours a `network` allowance.
           if (imp.capability !== null) continue;
+          const reached = library && imp.paths ? refusedLibraryPath(imp.paths, library) : imp.spec;
+          if (reached === null) continue;
           if (!allowedImport(imp.spec, imp.module) && !(imp.networkModule && allowedCapability(rel, "network")) && !saidBy(imp, "builtin")) {
             finding({ family: "boundary", check: "core-import-builtin", path: rel, line: imp.line,
-              message: `${kindWord} of ${imp.externalLabel} \`${imp.spec}\` in the declared domain core (${via ?? "runward/territory.md"}), which ${allow.file} does not allow` });
+              message: `${kindWord} of ${imp.externalLabel} \`${imp.spec}\`${reached.split("::").length > 2 ? ` (\`${reached}\`)` : ""} in the declared domain core (${via ?? "runward/territory.md"}), which ${allow.file} does not allow` });
           }
         } else if (imp.kind === "alias") {
           if (allowedImport(imp.spec, imp.module)) continue;
@@ -2793,7 +2824,7 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
       if (!f || f.exportsOpen) return null;
       const out = new Set(f.symbols.filter((s) => s.exported).map((s) => s.name));
       for (const d of f.declarations ?? []) {
-        if (seen.has(d)) return null;
+        if (seen.has(d)) continue;
         const sub = exportSet(d, new Set([...seen, d]));
         if (sub === null) return null;
         for (const n of sub) out.add(n);
@@ -2836,12 +2867,12 @@ export function analyzeDelivery(missionDir: string): AnalysisReading | null {
   }
 
   // Disclosures: what the reading did not cover.
-  if (cargoWorkspaces.length > 0) reading.notAnalyzed.push({
+  if (cargoWorkspaces.length > 0 && plugins.includes(rustPlugin)) reading.notAnalyzed.push({
     what: "Rust workspace membership and manifest-driven module resolution",
     files: cargoWorkspaces.length, examples: cargoWorkspaces.slice(0, 3),
   });
   for (const [language, files] of [...scope.other.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    reading.notAnalyzed.push({ what: `${language} source (no language plugin reads it)`, files: files.length, examples: files.slice(0, 3) });
+    reading.notAnalyzed.push({ what: `${language} source (the policy reads ${languagesRead(plugins)})`, files: files.length, examples: files.slice(0, 3) });
   }
   const coreOther = [...scope.other.values()].flat().filter((p) => core.has(p));
   if (coreOther.length > 0) reading.notAnalyzed.push({ what: "domain-core files in a language the policy does not read: their boundary is not checked", files: coreOther.length, examples: coreOther.slice(0, 3) });
