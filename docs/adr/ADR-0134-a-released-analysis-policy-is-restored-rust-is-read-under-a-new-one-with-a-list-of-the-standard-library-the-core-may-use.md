@@ -12,7 +12,7 @@ review.
 **Method**: the build of the tag `v0.47.0` and the build of this tree, run on the same trees and compared
 (below); the reading run on the 118 published crates of a local cargo registry, which compile, so a broken
 link reported in one is false. Read: `src/lib/analysis-policy.ts`, `analyze.ts`, `language-plugin.ts`,
-`rust-reader.ts`, `evidence-levels.ts`, `src/commands/init.ts`, `update.ts`.
+`rust-reader.ts`, `rust-modules.ts`, `rust-text.ts`, `evidence-levels.ts`, `src/commands/init.ts`, `update.ts`.
 **Relates to**: [ADR-0118](ADR-0118-built-in-analyzers-read-the-delivered-code-against-what-the-mission-declares-under-a-policy-it-pins.md)
 (decision 3, a released policy is never edited; decision 4, what a new mission pins),
 [ADR-0133](ADR-0133-language-neutral-analyzer-interface-rust-first.md) (the Rust reading this moves to its own
@@ -74,7 +74,7 @@ row, `runward/analysis.md` fills with rows that say nothing, and the row that ma
    | Values, text, numbers | `array` `ascii` `char` `num` `option` `primitive` `result` `slice` `str` `string` `vec`, and the modules of the numeric types (`f64::consts`) |
    | Traits and their types | `any` `borrow` `clone` `cmp` `convert` `default` `error` `fmt` `future` `hash` `iter` `marker` `ops` `prelude` |
    | Memory the process holds | `boxed` `cell` `collections` `mem` `pin` `rc` |
-   | Single items | `time::Duration`, `sync::Arc`, `sync::Weak` |
+   | Single items | `time::Duration`, `sync::Arc`, `sync::Weak`, `net::IpAddr`, `net::Ipv4Addr`, `net::Ipv6Addr` |
    | Macros | those that build or check a value or name the source: `format` `write` `matches` `assert` `panic!` `todo` and their kin |
 
    | Left out | Why |
@@ -89,24 +89,63 @@ row, `runward/analysis.md` fills with rows that say nothing, and the row that ma
    | `panic`, `backtrace` | a hook shared by the whole process; reading symbols and the environment |
    | `hint` | `spin_loop` waits for another thread. The rest is harmless, and rare in a core: left out by doubt |
    | `random`, and `RandomState` in `hash` and `collections::hash_map` | keys drawn from the operating system |
-   | `net`, `process`, `env`, `fs` | the network, processes and the environment stay capabilities; the disk stays refused. `core::net` holds addresses only, and is refused as a module, not as the network |
-   | `print!`, `println!`, `eprintln!`, `dbg!`, `env!`, `include_str!` as `std::` paths | output, and reads of the build's environment and files |
+   | `fs` | the disk |
+   | `net` | sockets, and `ToSocketAddrs`, which resolves a name: the network capability. The three address types are values. `SocketAddr` is one too, and is left out by doubt: it implements `ToSocketAddrs` |
+   | `env`, and the macros `env!` and `option_env!` | the environment capability. The macros read the environment of the build, and the finding says so: the value is fixed when the crate is compiled |
+   | `process` | what starts a process or holds one is the process-execution capability, in any file: `Command`, `Child`, `Stdio` and their kin, and `std::os::{unix,windows,linux}::process`. `ExitCode`, `ExitStatus`, `Output`, `Termination`, `exit`, `abort` and `id` start nothing: they are an ordinary module left out, refused in the core and free elsewhere |
+   | `print!`, `println!`, `eprint!`, `eprintln!`, `dbg!`, `include_str!`, `include_bytes!`, `thread_local!`, `is_x86_feature_detected!` and its kin | output, files read by the build, threads, the processor |
+
+   The macros are judged written bare, by their `std::` path, through a prelude or under another name. A macro
+   of the same name that the crate defines hides the standard one. `#[doc = include_str!("…")]` is
+   documentation, and is not judged.
 
    Known and accepted: `HashMap::new()` seeds its keys at random, so its order of iteration differs from one
    run to the next. `collections` stays in the list, since refusing the language's map would empty the list of
    its purpose; a core that needs a stable order takes `BTreeMap`.
 
-5. **One answer per path, however it is written.** `use std::x`, `std::x::Y` in full, `use std::x;` then
-   `x::Y`, and the `core::` and `alloc::` spellings are one module: allowed, or refused as `core-import-builtin`.
-   One allowance row covers them all. No standard library path is disclosed in one form and refused in the other.
+5. **One answer per path, however it is written.** `use std::x::Y`, `std::x::Y` in full, `use std::x;` then
+   `x::Y`, `use std as s;` then `s::x::Y`, a prelude, and the `core::` and `alloc::` spellings give one answer:
+   allowed, `core-import-builtin`, or the capability the item opens.
+   - **A bare `use` of a module** (`use std::time;`) is judged by what the file reaches through it:
+     `time::Duration` is free, `time::Instant` is refused, at the line that says it. The `use` itself is refused
+     when it is `pub`, when nothing in the file goes through it, or when a `macro_rules!` body names it.
+   - **An allowance row covers what it names.** `std::path::PathBuf` allows that item and not `Path`; `std::path`
+     allows the module, its glob and its re-export; `std::env!` allows the macro and not the module. Two items
+     of one `use` may have two rows. `core::` and `alloc::` name the `std` path. A row `std` allows nothing. The
+     same holds for a package: `serde` allows the crate, `serde::Serialize` that item, `tokio::sync` that module.
 
-6. **`crate::`, `super::` and `self::` paths are judged in full like their `use`.** One walk serves both: down
-   to the deepest delivered file, the rest naming an item of it. A path into a file outside the core is
-   `boundary/core-import-outside`. When the walk does not settle (a module placed by `#[path]` or not delivered,
-   a macro's arguments, an item a macro makes), the path is disclosed, imported or not, never judged. Whether
-   the named item exists is still asked of a `use` only.
+6. **`crate::`, `super::` and `self::` paths are judged in full like their `use`.** One walk serves both, down to
+   the deepest delivered file, the rest naming an item of it. The module tree comes from the `mod` declarations
+   of the delivered files. A literal `#[path = "…"]` is followed and wins over the ordinary place, alone or in a
+   `cfg_attr`. In a package of the 2015 edition, `use domain::x` starts at the crate root.
+   - **Refused**, as `core-import-outside`: a path that ends on a delivered file outside the core, whether or not
+     the item's name is settled (a glob re-export, a derived name); a `#[path = "…"]` or `include!("…")` whose
+     literal names a file outside the core; a macro that a delivered file outside the core defines.
+   - **Disclosed, not judged**, each under its own entry of `notAnalyzed`: a module that is not delivered; a path
+     that climbs above the crate root; a path in a macro's arguments that does not resolve; a name that reaches
+     a crate through a glob, or that a macro may have made; a macro whose definition is not found, or that
+     several files define; a 2015-style path when the manifest is missing or leaves its edition to the workspace;
+     a derive no path names; a path written as text in an attribute (`#[serde(with = "crate::x")]`); every
+     `include!`, since the included text is not read as part of the file; and `mod x;` for a file outside the
+     core at its ordinary place, since a crate root declares the modules of both sides and what it uses of them
+     is judged.
+   - **Whether the item exists** is asked of a `use` only, and only when the target makes its names in plain
+     sight. A glob re-export, an item-level macro, an attribute macro (`#[automock]`) or a derive outside the
+     language's own can make a name: the missing one is then disclosed. The standard derives, and
+     `Serialize`, `Deserialize` and `Error`, write implementations and no name, so the check holds under them.
 
-7. **A new mission and the example pin `/2`** (ADR-0118 decision 4). An existing mission keeps its pin;
+7. **A Rust test file is recognised by its declaration.** It is a test when every declaration that leads to it
+   compiles for the tests only (`#[cfg(test)] mod tests;`, a module inside one, an inner `#![cfg(test)]` at the
+   top of the file), or when it is in the `tests/` directory of a package, beside its `Cargo.toml`. A module
+   called `tests` that the build compiles is code, and is judged. A file that a test borrows by `#[path]` stays
+   what the build makes of it.
+   - A predicate counts as test-only when it cannot hold without `test`: `all(unix, test)` does,
+     `any(test, feature = "testing")` does not. **Code under the latter is judged**: a feature can bring it into
+     a build. The file is disclosed as feature-gated.
+   - An inner attribute covers the module it stands in, never the file around it.
+   - `target/` beside a `Cargo.toml` is build output and is not read, under `/2` only.
+
+8. **A new mission and the example pin `/2`** (ADR-0118 decision 4). An existing mission keeps its pin;
    `update` never changes it. A mission on `/1` moves by editing the line in `runward/scaffold-lock.json`.
    runward's own lock pins no analysis policy, and this record does not change that.
 
@@ -114,17 +153,29 @@ row, `runward/analysis.md` fills with rows that say nothing, and the row that ma
 
 - **Measured, `/1`**: of the 2,546 trees, 2,545 read identically under 0.47.0 and this tree. The other pins an
   id neither ships, and its message now lists two policies.
-- **Measured, `/2`**: on the 118 crates, the 3,122 false findings of the `use` reading fall to zero. With one
-  directory of each crate declared as the core, the reading reports 1,503 imports outside it, each naming a
-  delivered file that declares the name; a sample of them was read by eye.
+- **Measured again after the review of 2026-12-28, `/1`**: 213 trees (this repository's sources, installed
+  packages, Rust crates; 4,065 files analysed), read by the build of `v0.47.0` and by this tree: no difference.
+- **Measured, `/2`**: on the 118 crates, the 3,122 false findings of the first `use` reading are gone: no name
+  reported as not exported, and two imports outside the core with each `src/` as the core, both true (an
+  `include!("../data/mod.rs")`). With the first directory of each crate that has one declared as the core (58
+  crates), the reading reports 882 imports outside it, against 773 before that review. The added ones were
+  read from their messages, with a sample of the sources: macros defined outside, modules placed by `#[path]`,
+  glob re-exports.
 - **Accepted: a crate path that does not resolve is disclosed, no longer refused.** `use crate::gone::x` was a
   finding. The reading cannot tell it from a module placed by `#[path]`, and code that names a missing module
   does not compile.
 - **Accepted: two policies to keep.** `/1` stays shipped as long as a mission can pin it.
-- **What the list does not see.** A method reaches outside with no path (`path.exists()` on a value handed to
-  the core), and `println!` written bare is not a path. Neither is judged, before or after this record.
-- **What the reading can still get wrong.** A type generated by a derive (`ConfigBuilder`) and imported by name
-  reads as not exported: no crate of the 118 shows it, and it is a possible false red.
+- **What stays unseen, with no line in the report.** A method reaches outside with no path (`path.exists()` on
+  a value handed to the core). The code a procedural macro or a derive writes. Inside a file that is read, an
+  item reached through a type or a trait of a package a row allows.
+- **What stays unseen, and is disclosed.** The body of a `macro_rules!`, the text an `include!` brings in, the
+  code `build.rs` generates.
+- **What the reading trusts.** An attribute whose path ends in `test` (`#[tokio::test]`) marks a test: an
+  attribute macro of that name that is not one would hide its function.
+- **What the reading can still get wrong.** A derive that shares its name with one of the listed derives and does
+  make a name reads as not exported: a possible false red, seen in none of the 118 crates.
+- **Process execution means the standard library's.** `tokio::process` is reported as an import of `tokio`, a
+  package and a network capability in the core, and as nothing outside it.
 - **A re-export at the crate root is the root's.** `use crate::Error` reads as an import of `lib.rs`, outside
   the core when the territory leaves `lib.rs` out, even if `Error` is declared in the core. JavaScript barrels
   are read the same way.
@@ -149,11 +200,12 @@ row, `runward/analysis.md` fills with rows that say nothing, and the row that ma
 ## What would settle it
 
 - The maintainer reads decision 4's two tables and accepts or strikes each line; the doubtful ones are `Arc`,
-  `future`, `any`, `collections` (random order) and `hint`.
+  `future`, `any`, `collections` (random order), `hint`, `SocketAddr`, and `println!` refused when written bare.
 - `test/unit/analysis-policy.test.js`: `/1` has the digest of `v0.47.0`, and a tree with `.rs` files gives
   0.47.0's reading under `/1` and is judged under `/2`.
 - `test/unit/analyze-rust.test.js`: a core that uses the listed library is green in both spellings, a module
-  left out is red in both; a crate path in full is judged like its `use`; valid Rust has no finding; a Rust
+  left out is red in both; a crate path in full is judged like its `use`; each defect the review of 2026-12-28
+  found is red or disclosed, and the valid form beside it green; valid Rust has no finding; a Rust
   mission reaches `re-derived` under `/2` and falls back to `mechanical` under `/1`.
 - `test/unit/analyze-gate.test.js`: `init` pins `/2`, and `update` leaves a `/1` pin alone.
 
