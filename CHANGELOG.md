@@ -35,6 +35,16 @@ A module placed by `#[path = "…"]` and a file named by `include!("…")` are r
 core. A file is a test when its declaration is under `#[cfg(test)]` or when it is in the package's `tests/`
 directory; a module merely called `tests` is judged like any other. `target/` beside a `Cargo.toml` is not read.
 
+Identifiers can hold any letter (`évaluer`). A crate that opens the network (`reqwest`, `tokio`, `hyper`) is one
+finding in the core, not two. A file nested or tangled past the bound of the reading is listed as not read, and the
+others are still judged.
+
+### What a released analysis policy refuses is recorded, not only its table (ADR-0134)
+
+`test/fixtures/analysis-corpus.json` holds 475 small trees and what each policy says of them.
+`test/unit/analysis-policy.test.js` refuses a change to the findings of a released policy, and shows the trees that
+move under the current one until `scripts/record-analysis-corpus.mjs` records them. Nothing in the npm package changes.
+
 ### One tagline: "Your agent says it's done. runward asks for the proof."
 
 The command's description, the header `runward init` prints, the package description and the first lines of the

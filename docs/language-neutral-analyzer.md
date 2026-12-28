@@ -84,7 +84,8 @@ single source: the plugins the pinned policy names. A language is unread when no
 
 ## Which policy reads Rust
 
-A released policy is never edited (ADR-0118 decision 3), so the Rust reading has its own
+A released policy is never edited (ADR-0118 decision 3), neither its table nor what its reading refuses, so the
+Rust reading has its own
 ([ADR-0134](adr/ADR-0134-a-released-analysis-policy-is-restored-rust-is-read-under-a-new-one-with-a-list-of-the-standard-library-the-core-may-use.md)):
 
 | Pin in `runward/scaffold-lock.json` | Reads |
@@ -116,6 +117,7 @@ and `alloc::` spellings. The full list, and the reason for each module left out,
 
 A Rust file is a test when it is declared under `#[cfg(test)]`, or when it is in the `tests/` directory beside a
 `Cargo.toml`. Code under `#[cfg(any(test, feature = "…"))]` is judged, since a feature can bring it into a build.
+A file nested or tangled past any code a person or a generator writes is listed as not read; the others are judged.
 What the reading leaves open is listed in ADR-0134 decision 6, and named in the report.
 
 ## The re-derivation path, per language
