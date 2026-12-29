@@ -1,10 +1,11 @@
 # ADR-0135: Every check is recorded where it runs, and a refusal is counted only under the version that made it
 
 **Date**: 2026-12-29
-**Status**: proposed (2026-12-29). The maintainer decided the aim the same day, in session: « il faudra enregistrer
-chaque passage à partir de maintenant ». How it is done is what this record proposes. An agent wrote it. It would
-amend [ADR-0093](ADR-0093-what-runward-shows-is-assembled-from-files-the-cli-writes-a-customer-run-satellite-verifies-a-hosted-product-is-separate.md)
-decisions 5 and 7 by dated note, once accepted.
+**Status**: accepted (2026-12-29) — ratified by the maintainer in chat on 2026-12-29, as proposed. The aim was theirs
+the same day: « il faudra enregistrer chaque passage à partir de maintenant ». It amends
+[ADR-0093](ADR-0093-what-runward-shows-is-assembled-from-files-the-cli-writes-a-customer-run-satellite-verifies-a-hosted-product-is-separate.md)
+decisions 5 and 7, by dated note there. An agent wrote this record; the maintainer decided. The code comes after
+0.48.0.
 
 ## Context
 

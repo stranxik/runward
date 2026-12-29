@@ -416,3 +416,11 @@ and golden tests, the claims guard on rendered HTML, the offline GitLab CE bench
   checks, Code Quality, `id_tokens` and Sigstore signing; Kosli `attest custom` and
   `create attestation-type` (read 2026-10-13).
 - The French studies of 2026-10-13, outside this repository.
+
+## Note of 2026-12-29: decisions 5 and 7 are amended by ADR-0135
+
+[ADR-0135](ADR-0135-every-check-is-recorded-where-it-runs-and-a-refusal-is-counted-only-under-the-version-that-made-it.md),
+accepted by the maintainer on 2026-12-29, changes two points. Decision 5: a record that `ledger replay` writes with
+another runward than the one its commit pins is labelled so and is never counted among refusals. Decision 7: a new
+mission records each `check --strict` and `gate-hook` run in the git common directory, without `--events`; the
+option still names another place.
