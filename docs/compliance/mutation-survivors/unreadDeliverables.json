@@ -1,0 +1,24 @@
+{
+ "function": "unreadDeliverables",
+ "probeMissions": [],
+ "verdicts": [
+  {
+   "key": "494|19|494|100|MethodExpression|(list.match(/(?:\"[^\"]*\"|[^,;\"]|\")+/g) ?? []).map(i => i.trim())",
+   "line": 494,
+   "mutator": "MethodExpression",
+   "filing": "equivalent",
+   "evidence": "An empty item holds no pointer and has no path spelling, so the filter below drops it, and it cannot make the some() above true. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "An empty item holds no pointer and has no path spelling, so the filter below drops it, and it cannot make the some() above true. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001unreadDeliverables\u0001MethodExpression\u0001(list.match(/(?:\"[^\"]*\"|[^,;\"]|\")+/g) ?? []).map(i => i.trim())\u0001(list.match(/(?:\"[^\"]*\"|[^,;\"]|\")+/g) ?? []).map((i) => i.trim()).filter(Boolean)\u0001const items = (list.match(/(?:\"[^\"]*\"|[^,;\"]|\")+/g) ?? []).map((i) => i.trim()).filter(Boolean);"
+  },
+  {
+   "key": "494|60|494|62|ArrayDeclaration|[\"Stryker was here\"]",
+   "line": 494,
+   "mutator": "ArrayDeclaration",
+   "filing": "equivalent",
+   "evidence": "The match is null only for an empty list. The planted item holds no pointer, so the function returns on the next line what it returns for no item at all: the list, or the word nothing. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "The match is null only for an empty list. The planted item holds no pointer, so the function returns on the next line what it returns for no item at all: the list, or the word nothing. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001unreadDeliverables\u0001ArrayDeclaration\u0001[\"Stryker was here\"]\u0001[]\u0001const items = (list.match(/(?:\"[^\"]*\"|[^,;\"]|\")+/g) ?? []).map((i) => i.trim()).filter(Boolean);"
+  }
+ ]
+}

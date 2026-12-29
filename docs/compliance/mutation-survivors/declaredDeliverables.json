@@ -1,0 +1,42 @@
+{
+ "function": "declaredDeliverables",
+ "probeMissions": [],
+ "verdicts": [
+  {
+   "key": "512|13|512|29|ConditionalExpression|false",
+   "line": 512,
+   "mutator": "ConditionalExpression",
+   "filing": "equivalent",
+   "evidence": "Without the check, readdirSync throws on a missing directory and the catch below takes the same continue. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Without the check, readdirSync throws on a missing directory and the catch below takes the same continue. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001declaredDeliverables\u0001ConditionalExpression\u0001false\u0001!existsSync(dir)\u0001if (!existsSync(dir))"
+  },
+  {
+   "key": "516|21|516|83|MethodExpression|readdirSync(dir).filter(f => /^ADR-.*\\.md$/i.test(f))",
+   "line": 516,
+   "mutator": "MethodExpression",
+   "filing": "display-only",
+   "evidence": "Only the order in which the decisions are read changes, so at most the order of the printed gaps. The set of gaps and the exit code do not depend on it. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Only the order in which the decisions are read changes, so at most the order of the printed gaps. The set of gaps and the exit code do not depend on it. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001declaredDeliverables\u0001MethodExpression\u0001readdirSync(dir).filter(f => /^ADR-.*\\.md$/i.test(f))\u0001readdirSync(dir).filter((f) => /^ADR-.*\\.md$/i.test(f)).sort()\u0001names = readdirSync(dir).filter((f) => /^ADR-.*\\.md$/i.test(f)).sort();"
+  },
+  {
+   "key": "516|52|516|67|Regex|/ADR-.*\\.md$/i",
+   "line": 516,
+   "mutator": "Regex",
+   "filing": "equivalent",
+   "evidence": "A file name that does not start with ADR- gives no id below, because that match is anchored, and is passed over there. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "A file name that does not start with ADR- gives no id below, because that match is anchored, and is passed over there. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001declaredDeliverables\u0001Regex\u0001/ADR-.*\\.md$/i\u0001/^ADR-.*\\.md$/i\u0001names = readdirSync(dir).filter((f) => /^ADR-.*\\.md$/i.test(f)).sort();"
+  },
+  {
+   "key": "532|35|532|46|Regex|/ADR-\\d+/i",
+   "line": 532,
+   "mutator": "Regex",
+   "filing": "equivalent",
+   "evidence": "Every name here already starts with ADR-. Where no digit follows, an id found further in the name resolves to another file, or to none, and the comparison with locateAdr below passes over it. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Every name here already starts with ADR-. Where no digit follows, an id found further in the name resolves to another file, or to none, and the comparison with locateAdr below passes over it. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001declaredDeliverables\u0001Regex\u0001/ADR-\\d+/i\u0001/^ADR-\\d+/i\u0001const id = name.match(/^ADR-\\d+/i)?.[0].toUpperCase();"
+  }
+ ]
+}

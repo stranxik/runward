@@ -1,0 +1,15 @@
+{
+ "function": "deliversText",
+ "probeMissions": [],
+ "verdicts": [
+  {
+   "key": "485|33|485|46|Regex|/^\\s*[-*]\\s/",
+   "line": 485,
+   "mutator": "Regex",
+   "filing": "display-only",
+   "evidence": "Only the number of spaces left after a stripped bullet changes. Items are trimmed before they are read, so no pointer is won or lost; the spaces can show only in the sentence that quotes a promise with no pointer at all, which is refused either way. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Only the number of spaces left after a stripped bullet changes. Items are trimmed before they are read, so no pointer is won or lost; the spaces can show only in the sentence that quotes a promise with no pointer at all, which is refused either way. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliversText\u0001Regex\u0001/^\\s*[-*]\\s/\u0001/^\\s*[-*]\\s+/\u0001parts.push(line.replace(/^\\s*[-*]\\s+/, \", \"));"
+  }
+ ]
+}

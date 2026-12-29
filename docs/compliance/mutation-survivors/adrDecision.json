@@ -59,15 +59,6 @@
    "stableKey": "conformance\u0001adrDecision\u0001StringLiteral\u0001\"Stryker was here!\"\u0001\"\"\u0001if (/^ADR-0+(?:-|\\.md$)/i.test(hit) || /^ADR-0+$/i.test(hit.replace(/\\.md$/i, \"\")))"
   },
   {
-   "key": "383|11|385|6|BlockStatement|{}",
-   "line": 383,
-   "mutator": "BlockStatement",
-   "filing": "hole",
-   "evidence": "The verdict is replaced by a crash. Recipe: ADR `ADR-0008-locked.md` with valid content set to chmod 000, cited by a deviated row (fixture .probe-5/fx/r-locked). Shipped: exit 1 + the operator line \"deviated — ADR-0008-locked.md cannot be read\". Mutated: the swallowed catch leaves `text` undefined, the next line (text.trim()) throws, and the CLI prints \"✗ Cannot read properties of undefined (reading 'trim')\": the WHOLE report disappears (no section left, no other violation of the mission left — masking), the remediation naming the file is lost, and `check --strict --json` emits NO JSON document (the machine surface's contract is broken). The exit stays 1 on this fixture, but a gate message is a remediation the operator carries out and the --json output is consumed by tools: this is not display-only. Nothing sees it: no leg of the net contains an unreadable file; self-gate replayed on the mutant: exit 0.",
-   "argument": "The verdict is replaced by a crash. Recipe: ADR `ADR-0008-locked.md` with valid content set to chmod 000, cited by a deviated row (fixture .probe-5/fx/r-locked). Shipped: exit 1 + the operator line \"deviated — ADR-0008-locked.md cannot be read\". Mutated: the swallowed catch leaves `text` undefined, the next line (text.trim()) throws, and the CLI prints \"✗ Cannot read properties of undefined (reading 'trim')\": the WHOLE report disappears (no section left, no other violation of the mission left — masking), the remediation naming the file is lost, and `check --strict --json` emits NO JSON document (the machine surface's contract is broken). The exit stays 1 on this fixture, but a gate message is a remediation the operator carries out and the --json output is consumed by tools: this is not display-only. Nothing sees it: no leg of the net contains an unreadable file; self-gate replayed on the mutant: exit 0.",
-   "stableKey": "conformance\u0001adrDecision\u0001BlockStatement\u0001{}\u0001{ return `${hit} cannot be read`; }\u0001catch {"
-  },
-  {
    "key": "384|16|384|39|StringLiteral|``",
    "line": 384,
    "mutator": "StringLiteral",

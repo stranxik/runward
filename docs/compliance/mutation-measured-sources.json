@@ -35,9 +35,9 @@
     },
     {
       "module": "conformance",
-      "sha256": "be59cc52ebb6b0c3f53412ad4704fa44425c6d303ffe929a514a896f2383f960",
-      "run": "42221674154",
-      "measuredAt": "2026-11-06"
+      "sha256": "4536ed4512816fcc0896881328da2aacb1567701ca911d1136165bcadb48c998",
+      "run": "52547731599",
+      "measuredAt": "2026-12-29"
     },
     {
       "module": "delegation",

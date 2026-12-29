@@ -1,0 +1,60 @@
+{
+ "function": "appliedTestNames",
+ "probeMissions": [],
+ "verdicts": [
+  {
+   "key": "563|67|563|69|StringLiteral|\"Stryker was here!\"",
+   "line": 563,
+   "mutator": "StringLiteral",
+   "filing": "equivalent",
+   "evidence": "The planted text holds no pointer, so an empty Evidence cell still cites nothing. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "The planted text holds no pointer, so an empty Evidence cell still cites nothing. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001appliedTestNames\u0001StringLiteral\u0001\"Stryker was here!\"\u0001\"\"\u0001for (const p of parseEvidencePointers(row.evidence || \"\")) {"
+  },
+  {
+   "key": "564|21|564|66|ConditionalExpression|true",
+   "line": 564,
+   "mutator": "ConditionalExpression",
+   "filing": "equivalent",
+   "evidence": "Only a test: pointer carries a test name. The change can at most add undefined to the set, and the one reader asks it only for a name that is defined. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Only a test: pointer carries a test name. The change can at most add undefined to the set, and the one reader asks it only for a name that is defined. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001appliedTestNames\u0001ConditionalExpression\u0001true\u0001p.kind === \"test\" && p.testName !== undefined\u0001if (p.kind === \"test\" && p.testName !== undefined)"
+  },
+  {
+   "key": "564|21|564|66|LogicalOperator|p.kind === \"test\" || p.testName !== undefined",
+   "line": 564,
+   "mutator": "LogicalOperator",
+   "filing": "equivalent",
+   "evidence": "Only a test: pointer carries a test name. The change can at most add undefined to the set, and the one reader asks it only for a name that is defined. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Only a test: pointer carries a test name. The change can at most add undefined to the set, and the one reader asks it only for a name that is defined. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001appliedTestNames\u0001LogicalOperator\u0001p.kind === \"test\" || p.testName !== undefined\u0001p.kind === \"test\" && p.testName !== undefined\u0001if (p.kind === \"test\" && p.testName !== undefined)"
+  },
+  {
+   "key": "564|21|564|38|ConditionalExpression|true",
+   "line": 564,
+   "mutator": "ConditionalExpression",
+   "filing": "equivalent",
+   "evidence": "Only a test: pointer carries a test name. The change can at most add undefined to the set, and the one reader asks it only for a name that is defined. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Only a test: pointer carries a test name. The change can at most add undefined to the set, and the one reader asks it only for a name that is defined. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001appliedTestNames\u0001ConditionalExpression\u0001true\u0001p.kind === \"test\"\u0001if (p.kind === \"test\" && p.testName !== undefined)"
+  },
+  {
+   "key": "564|42|564|66|ConditionalExpression|true",
+   "line": 564,
+   "mutator": "ConditionalExpression",
+   "filing": "equivalent",
+   "evidence": "Only a test: pointer carries a test name. The change can at most add undefined to the set, and the one reader asks it only for a name that is defined. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Only a test: pointer carries a test name. The change can at most add undefined to the set, and the one reader asks it only for a name that is defined. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001appliedTestNames\u0001ConditionalExpression\u0001true\u0001p.testName !== undefined\u0001if (p.kind === \"test\" && p.testName !== undefined)"
+  },
+  {
+   "key": "551|13|551|30|ConditionalExpression|false",
+   "line": 551,
+   "mutator": "ConditionalExpression",
+   "filing": "equivalent",
+   "evidence": "Without the check, readFileSync throws on a missing deliverable and the catch below takes the same continue. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Without the check, readFileSync throws on a missing deliverable and the catch below takes the same continue. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001appliedTestNames\u0001ConditionalExpression\u0001false\u0001!existsSync(path)\u0001if (!existsSync(path))"
+  }
+ ]
+}
