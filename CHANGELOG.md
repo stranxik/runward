@@ -45,6 +45,13 @@ others are still judged.
 `test/unit/analysis-policy.test.js` refuses a change to the findings of a released policy, and shows the trees that
 move under the current one until `scripts/record-analysis-corpus.mjs` records them. Nothing in the npm package changes.
 
+### A decision can name what it delivers, and the gate holds it to that (ADR-0131)
+
+A decision record may carry a line `**Delivers**:` listing files and tests, as `file:src/login.ts` or
+`test:reports/junit.xml::"login works"`. Once the decision is accepted, `runward check --strict` refuses a file that
+does not exist and a test that no applied row cites (`deliverable-missing`, exit 1). A deliverable the gate cannot
+read, such as a path with no `file:` before it, is refused too. A decision without the line changes nothing.
+
 ### One tagline: "Your agent says it's done. runward asks for the proof."
 
 The command's description, the header `runward init` prints, the package description and the first lines of the

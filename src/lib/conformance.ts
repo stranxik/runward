@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { resolveEvidencePath, parseEvidencePointers, type EvidencePointer } from "./evidence.js";
+import { resolveEvidencePath, parseEvidencePointers, prosePointerSpellings, type EvidencePointer } from "./evidence.js";
 import { join, dirname, relative, sep } from "node:path";
 import { TEMPLATES } from "./paths.js";
 import { EXPECTED_MAPPED, ADR_MIN_CHARS } from "./constants.js";
@@ -471,12 +471,42 @@ export function declaredUncarriableNatures(missionDir: string): Map<string, stri
   return out;
 }
 
+/** The text of a decision's `**Delivers**` label, or null without one. The list may run on over the next
+ *  lines, wrapped or as bullets, up to a blank line, a heading or the next bold label: reading the first
+ *  line alone dropped the rest of the promise in silence. */
+function deliversText(text: string): string | null {
+  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/);
+  const at = lines.findIndex((l) => DELIVERS_LABEL.test(l));
+  if (at < 0) return null;
+  const parts = [lines[at].replace(DELIVERS_LABEL, "")];
+  for (const line of lines.slice(at + 1)) {
+    if (!line.trim() || /^\s*(?:#|\||(?:[-*]\s+)?\*\*)/.test(line)) break;
+    parts.push(line.replace(/^\s*[-*]\s+/, ", "));
+  }
+  return parts.join(" ").trim();
+}
+const DELIVERS_LABEL = /^\s*(?:[-*]\s+)?\*\*Delivers(?:\*\*\s*:|:\*\*)/i;
+
+/** What a `**Delivers**` list says that the gate cannot hold it to: an item written as a path with no
+ *  `file:` or `test:` before it, a pointer whose operand is not a path, or a list with no pointer at all.
+ *  Words around the pointers are free. A promise nothing reads would be green for the wrong reason. */
+function unreadDeliverables(list: string): string[] {
+  const items = (list.match(/(?:"[^"]*"|[^,;"]|")+/g) ?? []).map((i) => i.trim()).filter(Boolean);
+  const holds = (i: string): boolean => parseEvidencePointers(i).some((p) => p.kind !== "adr");
+  if (!items.some(holds)) return [list || "nothing"];
+  return items.filter((i) => {
+    if (holds(i)) return false;
+    const first = i.replace(/^[`(\s]+/, "").split(/[\s`)]/)[0];
+    return prosePointerSpellings(i).length > 0 || first.includes("/") || /\w\.[a-z][a-z0-9]*$/i.test(first);
+  });
+}
+
 /** One decision's declared deliverables (`**Delivers**:`), ADR-0131. Read the way `**Status**` and
  *  `**Nature not carried**` are read: one bold label in the decision's body, through the journal that
  *  exists, through the same reader (`adrDecision`), never a registry beside the journal. The file is
  *  project-relative, `/`-separated, so the gap can say where the promise lives. */
-export function declaredDeliverables(missionDir: string): Array<{ id: string; file: string; pointers: EvidencePointer[] }> {
-  const out: Array<{ id: string; file: string; pointers: EvidencePointer[] }> = [];
+export function declaredDeliverables(missionDir: string): Array<{ id: string; file: string; pointers: EvidencePointer[]; unread: string[] }> {
+  const out: Array<{ id: string; file: string; pointers: EvidencePointer[]; unread: string[] }> = [];
   for (const dir of adrJournalDirs(missionDir)) {
     if (!existsSync(dir)) continue;
     let names: string[];
@@ -484,15 +514,15 @@ export function declaredDeliverables(missionDir: string): Array<{ id: string; fi
     for (const name of names) {
       let text: string;
       try { text = readFileSync(join(dir, name), "utf8"); } catch { continue; }
-      const line = text.match(/^\*\*Delivers\*\*:\s*(.+)$/mi);
-      if (!line) continue;
+      const list = deliversText(text);
+      if (list === null) continue;
       const id = name.match(/^ADR-\d+/i)?.[0].toUpperCase();
       if (!id) continue;
       // The same bar a deviated row's ADR meets (ADR-0115): a proposed or set-aside decision, a
       // near-empty file, the scaffolded template, or an id two files claim declares nothing, and the
       // file the id resolves to must be the one that carries the line.
       if (locateAdr(missionDir, id).abs !== join(dir, name) || adrDecision(missionDir, id) !== null) continue;
-      out.push({ id, file: relative(dirname(missionDir), join(dir, name)).split(sep).join("/"), pointers: parseEvidencePointers(line[1]) });
+      out.push({ id, file: relative(dirname(missionDir), join(dir, name)).split(sep).join("/"), pointers: parseEvidencePointers(list), unread: unreadDeliverables(list) });
     }
   }
   return out;
@@ -538,6 +568,10 @@ export function deliverablesReport(missionDir: string): DeclaredDeliverableGap[]
   const cited = appliedTestNames(missionDir);
   const out: DeclaredDeliverableGap[] = [];
   for (const d of declared) {
+    for (const item of d.unread) {
+      out.push({ id: d.id, file: d.file, kind: "deliverable-missing",
+        problem: `**Delivers** names ${item.length > 120 ? `${item.slice(0, 117)}...` : item}, which the gate cannot check. Write each deliverable as file:PATH or test:PATH::"NAME"` });
+    }
     for (const p of d.pointers) {
       if (p.malformed) {
         out.push({ id: d.id, file: d.file, kind: "deliverable-missing",
