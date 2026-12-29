@@ -50,6 +50,10 @@
 	<testcase name="ADR-0088 decision 5: with a charter, an agent it does not list as a delegate is refused (exit 2, refused), naming the charter, and nothing is written" classname="test"/>
 	<testcase name="ADR-0088 decision 5: without a charter, any agent name takes the agent path as before" classname="test"/>
 	<testcase name="ADR-0088 decision 5: a charter whose delegates cannot be read refuses every agent (fails closed)" classname="test"/>
+	<testcase name="a released policy keeps the bytes it was released with" classname="test"/>
+	<testcase name="a released policy keeps the findings it was released with, and the current one moves only when it is recorded" classname="test"/>
+	<testcase name="the same tree with Rust files: runward-analysis/1 answers as 0.47.0 did, runward-analysis/2 judges them" classname="test"/>
+	<testcase name="the TypeScript reading behind the plugin interface answers as 0.47.0 did, under both policies" classname="test"/>
 	<testcase name="the healthy example reads clean, and its strict verdict stays green with the analyzers on" classname="test"/>
 	<testcase name="sabotage a: pg in the core, a live key, a connection string with its password, SQL joined to values" classname="test"/>
 	<testcase name="sabotage c3b: every cited symbol a constant 0, the test file a stub" classname="test"/>
@@ -139,6 +143,7 @@
 	<testcase name="ADR-0133: `#[cfg(…)]` feature-gated items are disclosed, never silently read" classname="test"/>
 	<testcase name="ADR-0133: a language no plugin covers still reads the fallback line and meets mechanical, unchanged" classname="test"/>
 	<testcase name="ADR-0133: a Rust domain-core reaches re-derived under the lock and under --require, exit 0, re-deriving a cited symbol and an import linkage" classname="test"/>
+	<testcase name="ADR-0134: the same Rust mission pinned on runward-analysis/1 falls back to mechanical, as under 0.47.0, and update leaves its pin" classname="test"/>
 	<testcase name="ADR-0133: a planted mismatch reddens: a .rs import of a name its target does not export" classname="test"/>
 	<testcase name="reads a real Rust test name, not the word `fn`" classname="test"/>
 	<testcase name="reads pub async/const/unsafe/extern fn names and exports them" classname="test"/>
@@ -159,6 +164,47 @@
 	<testcase name="nested use items link to their own module and public aliases name the re-export" classname="test"/>
 	<testcase name="an out-of-line cfg(test) declaration does not hide production imports" classname="test"/>
 	<testcase name="a delivered Cargo workspace is disclosed even when local file imports resolve" classname="test"/>
+	<testcase name="a qualified path to an external crate reddens the core like its `use`" classname="test"/>
+	<testcase name="std renamed by `use std as s`, and a qualified std::fs, redden like their `use`" classname="test"/>
+	<testcase name="a module both imported and written in full is one finding, at the import" classname="test"/>
+	<testcase name="local names, language names and test-only code are no external crate" classname="test"/>
+	<testcase name="code after a test-only item is still read" classname="test"/>
+	<testcase name="a crate name the reader cannot settle is disclosed, not judged and not silent" classname="test"/>
+	<testcase name="a core that only uses the pure standard library is green in both spellings, under std, core and alloc" classname="test"/>
+	<testcase name="a standard library module that reaches outside the process, or mixes both, is red in both spellings" classname="test"/>
+	<testcase name="one row of analysis.md allows a module in both spellings, `core` and `alloc` included; outside the core nothing is judged" classname="test"/>
+	<testcase name="a path to another module of the crate, written in full, is judged like its `use`" classname="test"/>
+	<testcase name="valid Rust that stays in the core has no finding, imported or written in full" classname="test"/>
+	<testcase name="a crate path the reading cannot settle is disclosed, imported or written in full, never judged" classname="test"/>
+	<testcase name="a name the target does not declare still reddens; one a macro declares does not" classname="test"/>
+	<testcase name="a word that holds `fn` opens no item" classname="test"/>
+	<testcase name="an allowed import does not hide a qualified path the allowance does not cover" classname="test"/>
+	<testcase name="F1: an inner cfg(test) covers the module it stands in, and the file only at its top" classname="test"/>
+	<testcase name="F2: an included file is always disclosed, and red when it is outside the core" classname="test"/>
+	<testcase name="F3: a path that ends on a delivered file outside the core is judged, even when the name is not settled" classname="test"/>
+	<testcase name="F4: only what spawns a process is process execution; in the core the rest stays a built-in" classname="test"/>
+	<testcase name="F5: a file is a test when its declaration says so, and `tests/` counts at the package root only" classname="test"/>
+	<testcase name="F6, F7: a macro has one answer: bare, by its std path, through a prelude" classname="test"/>
+	<testcase name="F8: a bare `use` of a module is judged by what the file reaches through it" classname="test"/>
+	<testcase name="F9: a row naming an item allows that item and no more; a row naming a module allows the module" classname="test"/>
+	<testcase name="N1, N7: an address is a value, what resolves a name is not; Cargo's target/ is build output" classname="test"/>
+	<testcase name="N3: a name a derive or an attribute macro can make is disclosed; the boundary is still judged" classname="test"/>
+	<testcase name="N4: what a test-only attribute covers ends where its item, field or arm does" classname="test"/>
+	<testcase name="N5: code a feature can bring into a build is judged" classname="test"/>
+	<testcase name="N6: a literal `#[path]` is read, wins over the ordinary place, and is red when it leaves the core" classname="test"/>
+	<testcase name="N8: a 2015 `use` starts at the crate root; without an edition it is disclosed; from 2018 it is a crate" classname="test"/>
+	<testcase name="paths the reading used to miss beside those: attribute strings, unnamed derives, raw names, binaries" classname="test"/>
+	<testcase name="an attribute's string that names the file's own items discloses nothing" classname="test"/>
+	<testcase name="B1: the same `use` in many functions is one name, read once" classname="test"/>
+	<testcase name="B1: names that lead to each other in every order leave the path open, and disclosed" classname="test"/>
+	<testcase name="B2: a macro called right after a `:` is a call; only `::` makes it the end of a path" classname="test"/>
+	<testcase name="S1: a `use` hides a standard macro only when it can name one, and a crate only when it can name a module" classname="test"/>
+	<testcase name="S2: a path right after `->`, `=>`, `>` or `)` starts there, unless it goes on after generics" classname="test"/>
+	<testcase name="S3: an identifier can hold any letter, composed or not" classname="test"/>
+	<testcase name="N1, N5, N6: a macro hides no crate; one answer per macro; one finding per crate that opens the network" classname="test"/>
+	<testcase name="N2: a file a test target borrows from the sources is what the build makes of it" classname="test"/>
+	<testcase name="N3: a `use` with no `;` is a macro's own word: disclosed, and the code after it is read" classname="test"/>
+	<testcase name="N4: hostile text is read or disclosed, in a time that follows its length" classname="test"/>
 	<testcase name="masking keeps every offset and newline, and blanks comments and literal contents only" classname="test"/>
 	<testcase name="a template literal: its text is blanked, the code of its substitutions stays readable" classname="test"/>
 	<testcase name="a slash is a regular expression after an operator or a keyword, a division after a value" classname="test"/>
@@ -2385,9 +2431,9 @@
 	<testcase name="a path that escapes the judged tree makes the contract malformed and is never followed" classname="test"/>
 	<testcase name="the produces↔gate join breaks both ways, by descriptor — and stays silent before any contract exists" classname="test"/>
 	<testcase name="the control kinds are exactly the shipped strict adapters — the closed list the ADR names" classname="test"/>
-	<!-- tests 2381 -->
+	<!-- tests 2427 -->
 	<!-- suites 0 -->
-	<!-- pass 2380 -->
+	<!-- pass 2426 -->
 	<!-- fail 0 -->
 	<!-- cancelled 0 -->
 	<!-- skipped 1 -->
