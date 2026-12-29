@@ -96,10 +96,10 @@
   "detected": 0
  },
  "verdict": {
-  "at": "2026-09-03",
-  "digest": "ebfd8f9d6b1f5864d99f6d8e095ea5dd82f781bba04555932b14ca3fe6f04674",
-  "trials": 34,
-  "detected": 2
+  "at": "2026-12-29",
+  "digest": "afe6d40261798d94e73f4c0a5162f9299830393aefd81af73be474976b4ab936",
+  "trials": 3,
+  "detected": 0
  },
  "verify-findings": {
   "at": "2026-09-03",
