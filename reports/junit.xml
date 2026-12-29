@@ -528,6 +528,12 @@
 	<testcase name="a decision that delivers a missing file is refused as deliverable-missing" classname="test"/>
 	<testcase name="the same decision is green once the file exists, with no false red" classname="test"/>
 	<testcase name="a pointer that resolves to a directory is not a delivered file" classname="test"/>
+	<testcase name="a promise with no pointer the gate can read is refused, and says how to write it" classname="test"/>
+	<testcase name="a bare path beside a readable pointer is refused, and names that path" classname="test"/>
+	<testcase name="words around the pointers, and a comma in a test's name, are no gap" classname="test"/>
+	<testcase name="a list that runs on over several lines is read to its end" classname="test"/>
+	<testcase name="the text after the list is not part of it" classname="test"/>
+	<testcase name="the label in a bullet, or with its colon inside the bold, is read" classname="test"/>
 	<testcase name="a test whose name no applied row cites is refused, even though the file exists" classname="test"/>
 	<testcase name="a test name an applied row cites reaches the verdict and is green" classname="test"/>
 	<testcase name="a decision without the label changes nothing" classname="test"/>
@@ -2431,9 +2437,9 @@
 	<testcase name="a path that escapes the judged tree makes the contract malformed and is never followed" classname="test"/>
 	<testcase name="the produces↔gate join breaks both ways, by descriptor — and stays silent before any contract exists" classname="test"/>
 	<testcase name="the control kinds are exactly the shipped strict adapters — the closed list the ADR names" classname="test"/>
-	<!-- tests 2427 -->
+	<!-- tests 2433 -->
 	<!-- suites 0 -->
-	<!-- pass 2426 -->
+	<!-- pass 2432 -->
 	<!-- fail 0 -->
 	<!-- cancelled 0 -->
 	<!-- skipped 1 -->

@@ -612,16 +612,26 @@ test("time bound: 100 KB of each pathological input renders in under ten times a
   ]) {
     const full = Math.round(200_000 / shape(1).length);
     const quarter = Math.round(full / 4);
-    const growthOf = (m, fullRuns) => {
+    const timesOf = (m, fullRuns) => {
       m.renderDocument(shape(quarter), CONTEXT); // warm-up: the first call compiles
       const small = wallBest(() => m.renderDocument(shape(quarter), CONTEXT), 7);
       assert.ok(small >= 0.5, `${label}: the 50 KB render took ${small.toFixed(2)} ms, too short to time`);
-      return wallBest(() => m.renderDocument(shape(full), CONTEXT), fullRuns) / small;
+      return [small, wallBest(() => m.renderDocument(shape(full), CONTEXT), fullRuns)];
     };
+    const growthOf = (m, fullRuns) => { const [s, l] = timesOf(m, fullRuns); return l / s; };
     let sound = Infinity;
     for (let round = 0; round < 3 && sound > GROWTH_SOUND; round++) sound = Math.min(sound, growthOf(documents, 5));
     assert.ok(sound <= GROWTH_SOUND, `${label}: the sound module grows ${sound.toFixed(1)} times from a quarter to the full size`);
-    const plantedGrowth = growthOf(mod, 2);
+    // The planted copy has three rounds too, and its two sizes are each kept at their best over the rounds: a
+    // stall during the single 50 KB measure made it look less quadratic than it is (10.9, macOS CI, 2026-12-29).
+    let small = Infinity;
+    let large = Infinity;
+    for (let round = 0; round < 3 && !(large / small >= GROWTH_QUADRATIC); round++) {
+      const [s, l] = timesOf(mod, 2);
+      small = Math.min(small, s);
+      large = Math.min(large, l);
+    }
+    const plantedGrowth = large / small;
     assert.ok(plantedGrowth >= GROWTH_QUADRATIC, `the growth does not see a quadratic scan: ${label} grows ${plantedGrowth.toFixed(1)} times`);
   }
   // Control: short rows filled to the header's width, two characters writing 64 cells, are seen by the bound on growth.
