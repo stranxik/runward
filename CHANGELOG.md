@@ -6,7 +6,7 @@
 
 ### Rust is read, and a decision can be held to what it delivers
 
-A minor release, cut on 2026-12-29, of everything merged since 0.47.0. **No existing mission changes verdict by
+A minor release, cut on 2026-12-30, of everything merged since 0.47.0. **No existing mission changes verdict by
 upgrading:** the analysis policy a mission pins stays the one it pinned, and `runward-analysis/1` gives the
 reading 0.47.0 gives (ADR-0134). What is new is asked for. A new mission pins `runward-analysis/2`, which reads
 Rust beside JavaScript and TypeScript (ADR-0133, ADR-0134); an existing one moves by changing that line in
