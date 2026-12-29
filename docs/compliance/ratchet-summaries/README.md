@@ -29,3 +29,4 @@ digest, finds no attestation, and fails. What a summary means, and what it does 
 | `ratchet-summary-0.44.1.json` | v0.44.1 | `21116873bc42f2ad700f450bd71bf8a517c2cf26f8886358c49422c12ce49996` (verdict: the register describes this tree) |
 | `ratchet-summary-0.45.0.json` | v0.45.0 | `5e54efccdfd96413ead137890ca25616bb863689373096a8c261842f6a59f8f2` (verdict `refused`: check-contract, conformance and mission did not match the register; regenerated in 0.46.0) |
 | `ratchet-summary-0.46.0.json` | v0.46.0 | `3420f5c5fb349ffdd933bdadbe8c20092edffd29a0aaf62af370ef7674129bdf` (verdict: the register describes this tree) |
+| `ratchet-summary-0.47.0.json` | v0.47.0 | `16792ce2ed29734c21cd627cdafcab07783914e3caf99c02642d39253bd7c609` (verdict `refused`: attestation, check-contract, evidence, mission, rules and verdict did not bring every chunk back; delegation and sarif did not match the register) |

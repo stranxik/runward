@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.48.0
+
+### Rust is read, and a decision can be held to what it delivers
+
+A minor release, cut on 2026-12-30, of everything merged since 0.47.0. **No existing mission changes verdict by
+upgrading:** the analysis policy a mission pins stays the one it pinned, and `runward-analysis/1` gives the
+reading 0.47.0 gives (ADR-0134). What is new is asked for. A new mission pins `runward-analysis/2`, which reads
+Rust beside JavaScript and TypeScript (ADR-0133, ADR-0134); an existing one moves by changing that line in
+`runward/scaffold-lock.json`. A decision that carries a `**Delivers**:` line is refused under `--strict` while a
+file or a test it names is missing (ADR-0131); a decision record that already had a line with that exact label is
+read from now on. The three packages released with runward (`runward-fleet`, `runward-run`,
+`runward-integrations`) carry the same version. The mutation register describes the build this release packs
+(`npm run mutation:fresh`, ADR-0103), and the 0.47.0 mutation ratchet summary is committed unchanged
+(`docs/compliance/ratchet-summaries/ratchet-summary-0.47.0.json`, verdict `refused`: six modules did not bring
+every chunk back, and `delegation` and `sarif` did not match the register).
+
 ### `runward-analysis/2`: a new analysis policy that reads Rust; `runward-analysis/1` stays as released (ADR-0134)
 
 A mission pinned on `runward-analysis/1` gets the reading 0.47.0 gives: JavaScript and TypeScript, and `.rs`

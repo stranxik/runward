@@ -1,0 +1,24 @@
+{
+ "function": "verdictSummaryParts",
+ "probeMissions": [],
+ "verdicts": [
+  {
+   "key": "260|20|260|79|StringLiteral|``",
+   "line": 260,
+   "mutator": "StringLiteral",
+   "filing": "display-only",
+   "evidence": "Applied 2026-12-29 on the same mission: the same words leave the closing summary of check --strict and of status; exit codes, --json and --sarif do not move. The whole net survives it.",
+   "argument": "Applied 2026-12-29 on the same mission: the same words leave the closing summary of check --strict and of status; exit codes, --json and --sarif do not move. The whole net survives it.",
+   "stableKey": "verdict\u0001verdictSummaryParts\u0001StringLiteral\u0001``\u0001`${b.declaredDeliverables} declared deliverable(s) missing`\u0001parts.push(`${b.declaredDeliverables} declared deliverable(s) missing`);"
+  },
+  {
+   "key": "259|9|259|31|ConditionalExpression|false",
+   "line": 259,
+   "mutator": "ConditionalExpression",
+   "filing": "display-only",
+   "evidence": "Applied 2026-12-29 on the shipped example with one accepted decision whose Delivers line names a missing file: check --strict stays at exit 1 and still names the gap, and --json and --sarif keep their bytes. Only the closing summary of check --strict and of status loses the words '1 declared deliverable(s) missing'. The whole net survives it.",
+   "argument": "Applied 2026-12-29 on the shipped example with one accepted decision whose Delivers line names a missing file: check --strict stays at exit 1 and still names the gap, and --json and --sarif keep their bytes. Only the closing summary of check --strict and of status loses the words '1 declared deliverable(s) missing'. The whole net survives it.",
+   "stableKey": "verdict\u0001verdictSummaryParts\u0001ConditionalExpression\u0001false\u0001b.declaredDeliverables\u0001if (b.declaredDeliverables)"
+  }
+ ]
+}

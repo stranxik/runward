@@ -3,8 +3,8 @@
  "probeMissions": [],
  "verdicts": [
   {
-   "key": "499|13|499|23|Regex|/DRAFT-/i",
-   "line": 499,
+   "key": "649|13|649|23|Regex|/DRAFT-/i",
+   "line": 649,
    "mutator": "Regex",
    "filing": "hole",
    "evidence": "A file whose NAME contains 'DRAFT-' anywhere other than at the start becomes a DRAFT. Recipe: mission init --example + adr/ADR-0115-DRAFT-mid.md with the body '**Status**: accepted'. Measured: shipped exit 0 (an ordinary accepted ADR, no marker); mutated exit 1, a Reconstruction lifecycle section with '✗ ADR-0115-DRAFT-mid.md — DRAFT — reconstructed decision not yet ratified', and the Decisions ratio goes from 5/18 to 4/18 ratified on the function battery. Nothing sees it: the seven legs replayed under the mutant stay green — every DRAFT of the net (smoke's DRAFT-legacy-boundary, --mine's DRAFT-deps-*/DRAFT-stack-node) carries the marker at position 0 where both regexes coincide, and no non-DRAFT name in the corpus contains 'DRAFT-' in the middle of the name.",
@@ -12,8 +12,8 @@
    "stableKey": "conformance\u0001unratifiedAdrs\u0001Regex\u0001/DRAFT-/i\u0001/^DRAFT-/i\u0001if (/^DRAFT-/i.test(f)) {"
   },
   {
-   "key": "502|29|502|31|StringLiteral|\"Stryker was here!\"",
-   "line": 502,
+   "key": "652|29|652|31|StringLiteral|\"Stryker was here!\"",
+   "line": 652,
    "mutator": "StringLiteral",
    "filing": "equivalent",
    "evidence": "draftBody's initialiser is only observable if readFileSync throws (success overwrites it). Throwing path probed and measured: DRAFT-h-dir.md as a directory (EISDIR) and a giant 540 MiB DRAFT (utf8 beyond V8's string cap) — in both builds the file is pushed '✗ DRAFT-h-dir.md — DRAFT — reconstructed decision not yet ratified', function output and check --strict byte-for-byte identical to the baseline across the whole battery. Sensitivity control: the two forms would only diverge if the initial value matched /^\\s*(?:\\*\\*status\\*\\*|status)\\s*:\\s*rejected\\b/im — 'Stryker was here!' contains neither 'status' followed by a colon nor 'rejected', it is impossible by inspection of the two constants at play, not by assumption.",
@@ -21,8 +21,8 @@
    "stableKey": "conformance\u0001unratifiedAdrs\u0001StringLiteral\u0001\"Stryker was here!\"\u0001\"\"\u0001let draftBody = \"\";"
   },
   {
-   "key": "504|56|504|62|StringLiteral|\"\"",
-   "line": 504,
+   "key": "654|56|654|62|StringLiteral|\"\"",
+   "line": 654,
    "mutator": "StringLiteral",
    "filing": "hole",
    "evidence": "Measured (Node 24.18.0): readFileSync(p, \"\") does not throw — '' is falsy, the read returns a Buffer, and regex.test coerces through toString() whose default is utf8: below V8's string cap (~512 MiB) both builds are identical (function battery, 20 CLI scenarios, 7 legs replayed: all identical). The divergence exists and can be manufactured: a 540 MiB DRAFT in adr/. Shipped: the utf8 read throws INSIDE the try, the file is cleanly reported '✗ DRAFT-0500-giant.md — DRAFT — reconstructed decision not yet ratified' in a 76-line report with remediation, exit 1. Mutated: the binary read succeeds and the test's coercion throws OUTSIDE the try — check aborts in 8 lines on '✗ Cannot create a string longer than 0x1fffffe8 characters', with neither report nor remediation (exit 1 too). The violation line and the remediation are replaced by an abort, and nothing in the net carries a file of that size — it is a narrow hole (the input is extreme) but measured, not an equivalent: the equivalent standard requires an impossible neighbouring input, and this one was built in three seconds.",
@@ -30,8 +30,8 @@
    "stableKey": "conformance\u0001unratifiedAdrs\u0001StringLiteral\u0001\"\"\u0001\"utf8\"\u0001draftBody = readFileSync(join(dir, f), \"utf8\");"
   },
   {
-   "key": "512|20|512|22|StringLiteral|\"Stryker was here!\"",
-   "line": 512,
+   "key": "662|20|662|22|StringLiteral|\"Stryker was here!\"",
+   "line": 662,
    "mutator": "StringLiteral",
    "filing": "equivalent",
    "evidence": "Dead store: in the non-DRAFT branch, the only path where body's initialiser survives is a readFileSync that throws, and this catch does `continue` — the iteration exits before any read of body. Success: overwritten; failure: never read. Measured on both throwing paths (ADR-0116-dir.md as a directory EISDIR, a giant 540 MiB ADR) and on the 20 CLI scenarios: function output and check --strict byte-for-byte identical to the baseline. Sensitivity control: the divergence would require the catch to let execution fall through to the regexes — that is precisely the mutation of the neighbouring BlockStatement survivor (catch {} instead of continue), not this one; under the shipped catch the value is unreachable on every path.",
@@ -39,8 +39,8 @@
    "stableKey": "conformance\u0001unratifiedAdrs\u0001StringLiteral\u0001\"Stryker was here!\"\u0001\"\"\u0001let body = \"\";"
   },
   {
-   "key": "514|47|514|53|StringLiteral|\"\"",
-   "line": 514,
+   "key": "664|47|664|53|StringLiteral|\"\"",
+   "line": 664,
    "mutator": "StringLiteral",
    "filing": "hole",
    "evidence": "The same mechanics as the draftBody twin, but here the verdict flips. Measured: readFileSync(p, \"\") returns a Buffer (encoding '' falsy, no throw) and both .test calls coerce through toString() utf8 — identical below V8's string cap (battery, 20 scenarios, 7 legs: all identical). Divergence manufactured and measured end to end: a non-DRAFT ADR-0500-giant.md of 540 MiB in the adr/ of an --example mission. Shipped: the utf8 read throws inside the try → catch continue → file skipped → full report, EXIT 0, mission green. Mutated: the binary read succeeds, the test's coercion throws outside the try → check aborts '✗ Cannot create a string longer than 0x1fffffe8 characters', 8 lines, no report, EXIT 1. A verdict flip 0→1 by abort on a constructible input (a dump committed by accident under a .md name is enough); no leg of the net carries a file beyond the cap, nothing sees it.",
@@ -48,17 +48,8 @@
    "stableKey": "conformance\u0001unratifiedAdrs\u0001StringLiteral\u0001\"\"\u0001\"utf8\"\u0001body = readFileSync(join(dir, f), \"utf8\");"
   },
   {
-   "key": "516|15|518|10|BlockStatement|{}",
-   "line": 516,
-   "mutator": "BlockStatement",
-   "filing": "equivalent",
-   "evidence": "After the emptied catch, the rest of the loop body comes down to the two tests on body — still \"\" (the initialiser, which this mutation does not touch). \"\" can match neither /^\\s*(?:\\*\\*status\\*\\*|status)\\s*:\\s*hypothesis\\b/im nor /why\\s*:\\s*UNKNOWN\\b/i: both require literal lexemes that an empty string does not contain. Nothing is pushed and the loop moves to the next file — the exact outcome of the continue. Measured on the three reachable throwing paths (ADR-0116-dir.md as a directory EISDIR, a giant file beyond the V8 cap, plus the 20 CLI scenarios): outputs byte-for-byte identical to the baseline. Sensitivity control: the divergence would require a detection regex that matches the empty string — structurally impossible for these two patterns.",
-   "argument": "After the emptied catch, the rest of the loop body comes down to the two tests on body — still \"\" (the initialiser, which this mutation does not touch). \"\" can match neither /^\\s*(?:\\*\\*status\\*\\*|status)\\s*:\\s*hypothesis\\b/im nor /why\\s*:\\s*UNKNOWN\\b/i: both require literal lexemes that an empty string does not contain. Nothing is pushed and the loop moves to the next file — the exact outcome of the continue. Measured on the three reachable throwing paths (ADR-0116-dir.md as a directory EISDIR, a giant file beyond the V8 cap, plus the 20 CLI scenarios): outputs byte-for-byte identical to the baseline. Sensitivity control: the divergence would require a detection regex that matches the empty string — structurally impossible for these two patterns.",
-   "stableKey": "conformance\u0001unratifiedAdrs\u0001BlockStatement\u0001{}\u0001{ continue; }\u0001catch {"
-  },
-  {
-   "key": "520|41|520|61|StringLiteral|\"\"",
-   "line": 520,
+   "key": "670|41|670|61|StringLiteral|\"\"",
+   "line": 670,
    "mutator": "StringLiteral",
    "filing": "hole",
    "evidence": "Not cosmetic: the reason IS what tells the operator which marker to lift, and it travels on three surfaces. Recipe: mission init --example + ADR-0100-hyp-col0.md, check --strict with and without the mutant. Measured, same gaps and same exit 1, but: human line '✗ ADR-0100-hyp-col0.md — Status: hypothesis' → '✗ ADR-0100-hyp-col0.md — '; SARIF (--sarif, runId runward/unratified-decision) message.text 'ADR-0100-hyp-col0.md — Status: hypothesis' → 'ADR-0100-hyp-col0.md — ' — the document a CI uploads; check --json problem 'Status: hypothesis' → ''. The operator receives a condemned file without the cause, and the generic remediation at the foot of the section does not distinguish hypothesis from why-UNKNOWN. Nothing sees it: seven legs replayed green — smoke only asserts the section header and the file name, sarif-shape validates the shape of the log, never the text of the message.",
@@ -66,8 +57,8 @@
    "stableKey": "conformance\u0001unratifiedAdrs\u0001StringLiteral\u0001\"\"\u0001\"Status: hypothesis\"\u0001out.push({ file: f, reason: \"Status: hypothesis\" });"
   },
   {
-   "key": "521|18|521|40|Regex|/why\\S*:\\s*UNKNOWN\\b/i",
-   "line": 521,
+   "key": "671|18|671|40|Regex|/why\\S*:\\s*UNKNOWN\\b/i",
+   "line": 671,
    "mutator": "Regex",
    "filing": "hole",
    "evidence": "\\s* → \\S* between 'why' and the colon: 'why : UNKNOWN' with the French space is no longer detected. Recipe: mission init --example + ADR-0111-why-fr.md ('**Status**: accepted' + 'why : UNKNOWN'). Measured: shipped exit 1 '✗ ADR-0111-why-fr.md — why: UNKNOWN — the operator must supply it'; mutated EXIT 0 — a why that was never supplied passes the gate on the operator's typography alone, whereas the marker is generated by --mine precisely to block until the human writes the real why. (The mutant would also accept 'whyever: UNKNOWN' — the flip measured in the direction of silence is enough.) Nothing sees it: seven legs replayed green — the net's only carrier of why: UNKNOWN (smoke's DRAFT-legacy-boundary) is DRAFT-named and caught by the filename branch before this regex.",
@@ -75,8 +66,8 @@
    "stableKey": "conformance\u0001unratifiedAdrs\u0001Regex\u0001/why\\S*:\\s*UNKNOWN\\b/i\u0001/why\\s*:\\s*UNKNOWN\\b/i\u0001else if (/why\\s*:\\s*UNKNOWN\\b/i.test(body))"
   },
   {
-   "key": "521|18|521|40|Regex|/why\\s*:\\sUNKNOWN\\b/i",
-   "line": 521,
+   "key": "671|18|671|40|Regex|/why\\s*:\\sUNKNOWN\\b/i",
+   "line": 671,
    "mutator": "Regex",
    "filing": "hole",
    "evidence": "After the colon, exactly one whitespace required: 'why:UNKNOWN' (no space) and 'why:  UNKNOWN' (double space) are no longer detected — only the exact mined spelling 'why: UNKNOWN' is still seen. Recipe: mission init --example + ADR-0112-why-nospace.md and ADR-0118-why-2sp.md ('**Status**: accepted' + a why variant). Measured: shipped exit 1 on both, '— why: UNKNOWN — the operator must supply it'; mutated EXIT 0 on both scenarios — the operator who reflows the file without supplying the why clears the gate. Nothing sees it: seven legs replayed green, no fixture of the net exercises this regex (the single carrier is captured by the DRAFT branch upstream).",
@@ -84,8 +75,8 @@
    "stableKey": "conformance\u0001unratifiedAdrs\u0001Regex\u0001/why\\s*:\\sUNKNOWN\\b/i\u0001/why\\s*:\\s*UNKNOWN\\b/i\u0001else if (/why\\s*:\\s*UNKNOWN\\b/i.test(body))"
   },
   {
-   "key": "522|41|522|85|StringLiteral|\"\"",
-   "line": 522,
+   "key": "672|41|672|85|StringLiteral|\"\"",
+   "line": 672,
    "mutator": "StringLiteral",
    "filing": "hole",
    "evidence": "Same class as the 'Status: hypothesis' reason survivor: the reason is the remediation, on three surfaces. Recipe: mission init --example + ADR-0110-why.md ('**Status**: accepted' + 'why: UNKNOWN'), check --strict with and without the mutant. Measured, same exit 1, but: human line '✗ ADR-0110-why.md — why: UNKNOWN — the operator must supply it' → '✗ ADR-0110-why.md — ' (also measured in the battery on the four why variants); SARIF message.text 'ADR-0110-why.md — why: UNKNOWN — the operator must supply it' → 'ADR-0110-why.md — '; check --json problem → ''. It is the only one of the two reasons that carries an explicit instruction ('the operator must supply it') — erasing it removes the action, not an ornament. Nothing sees it: seven legs replayed green; smoke never asserts this text, sarif-shape validates the shape, audit-corpus has no why-UNKNOWN case.",

@@ -2,7 +2,7 @@
 
 Shipped work is recorded in [CHANGELOG.md](CHANGELOG.md). This file lists only what is ahead.
 
-Last groomed: 2026-11-10 (v0.47.0) — a packaging test fails the build if this stamp lags the
+Last groomed: 2026-12-30 (v0.48.0) — a packaging test fails the build if this stamp lags the
 package version, so this file can no longer rot silently (it had, from v0.14.2 to v0.21.0:
 the floor-ts English pass and the documentation site were both long shipped and still listed).
 
@@ -179,7 +179,7 @@ pull request of its own, outside the D-plan's estimate:
 - **Whether the mutation ratchet holds, now that it has an artifact.** Until 0.36.1 the ratchet of
   [ADR-0046](docs/adr/ADR-0046-mutation-testing-is-an-instrument-not-a-gate.md) decision 2 had no
   list to be diffed against, so "the survivor list does not grow" could not be falsified. It now
-  does. The next pass is the 0.47.0 release's, and it must be compared against
+  does. The next pass is the 0.48.0 release's, and it must be compared against
   [`docs/compliance/mutation-register.md`](docs/compliance/mutation-register.md) rather than against
   any number published earlier: every figure taken before 2026-08-21 was measured while orphaned
   test processes were saturating the machine, and Stryker counts a starved run as *detected*. The

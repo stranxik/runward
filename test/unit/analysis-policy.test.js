@@ -17,6 +17,7 @@ const sha256 = (value) => createHash("sha256").update(JSON.stringify(value)).dig
  *  what the code reading under it refuses. A release that ships a new policy adds its line; no line ever changes. */
 const RELEASED = {
   "runward-analysis/1": { table: "ffa9a96acf7c425b52b82dad59aa49eb2e7a848cf671123b83412f60c590dcea", trees: 475, findings: "bb4dd87a98e39bbf1e767e44fb43fcd2bca10c5cdefde35925a4542b59687385" }, // v0.47.0
+  "runward-analysis/2": { table: "59f83ecf1037c2bbbe21b721af9d5f6352df80a3694b6c5935e52a87ba26d4ad", trees: 475, findings: "4a2bf88e7df3687d9b574a58eecdff4d5c811aaeba8cbbf0ee698f98e8bd95b4" }, // v0.48.0
 };
 const corpus = JSON.parse(readFileSync(CORPUS, "utf8"));
 const digestOf = (id, trees) => sha256([corpus.trees.slice(0, trees).map((t) => Object.entries(t).map(([rel, text]) => [rel, corpus.texts[text]])), corpus.readings[id].slice(0, trees).map(([findings]) => findings)]);

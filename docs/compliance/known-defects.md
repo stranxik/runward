@@ -1,6 +1,6 @@
 # Known defects and constraints
 
-**Register date**: 2026-11-10 · **Describes**: runward 0.47.0 · **Maintained by**: the maintainer, alone.
+**Register date**: 2026-12-29 · **Describes**: runward 0.48.0 · **Maintained by**: the maintainer, alone.
 
 This register lists defects the maintainer knows of and considers useful to someone adopting runward. Information is not available for all defects, known or unknown. It is published because the schemes in [regulated-adoption.md](regulated-adoption.md) section 8 ask for exactly this artifact, and because a supplier who holds an unfavourable finding and does not publish it is worth less to an assessment than one who does.
 
@@ -728,7 +728,7 @@ or shows a repository identity, and measured that day on a clone at `main@31e086
 
 | ID | Defect | Fix | Workaround |
 |---|---|---|---|
-| RWD-2026-0212 | `affected-from=none` `fixed-in=unreleased` `advisory=none:not-shipped` · The first Rust reader lost names from grouped imports, misread some public declarations and test names, and missed capabilities reached by qualified paths. Valid links could be refused and missing links could pass. `found-by` = `adversarial-audit`. | Corrected before release. `test/unit/analyze-rust.test.js` covers the reported spellings and verifies that a missing name in a nested import is still refused. | None needed: no release carries it. |
+| RWD-2026-0212 | `affected-from=none` `fixed-in=0.48.0` `advisory=none:not-shipped` · The first Rust reader lost names from grouped imports, misread some public declarations and test names, and missed capabilities reached by qualified paths. Valid links could be refused and missing links could pass. `found-by` = `adversarial-audit`. | Corrected before release. `test/unit/analyze-rust.test.js` covers the reported spellings and verifies that a missing name in a nested import is still refused. | None needed: no release carries it. |
 
 ## Declared, and not fixable inside the repository
 

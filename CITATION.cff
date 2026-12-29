@@ -16,8 +16,8 @@ authors:
 repository-code: "https://github.com/stranxik/runward"
 url: "https://runward.dev"
 license: MIT
-version: "0.47.0"
-date-released: "2026-11-15"
+version: "0.48.0"
+date-released: "2026-12-30"
 keywords:
   - agentic
   - ai-agents

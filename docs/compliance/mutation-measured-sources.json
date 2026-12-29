@@ -17,9 +17,9 @@
     },
     {
       "module": "check-contract",
-      "sha256": "d9a73b3c7d518061f828656528691992dafd14ca24d9958efa7523948216fa9e",
-      "run": "42807507563",
-      "measuredAt": "2026-11-10"
+      "sha256": "98768238d0f8243ed3c8eb10ecc03f017392b221d6023cfbb3816767a1b11e36",
+      "run": "52505319282",
+      "measuredAt": "2026-12-29"
     },
     {
       "module": "citations",
@@ -35,9 +35,9 @@
     },
     {
       "module": "conformance",
-      "sha256": "be59cc52ebb6b0c3f53412ad4704fa44425c6d303ffe929a514a896f2383f960",
-      "run": "42221674154",
-      "measuredAt": "2026-11-06"
+      "sha256": "4536ed4512816fcc0896881328da2aacb1567701ca911d1136165bcadb48c998",
+      "run": "52547731599",
+      "measuredAt": "2026-12-29"
     },
     {
       "module": "delegation",
@@ -131,9 +131,9 @@
     },
     {
       "module": "verdict",
-      "sha256": "a1ece978e6aa2a48c52b1496deffccc5afe86b0b8fc6d6befff5ac7a5b39d01a",
-      "run": "42878769502",
-      "measuredAt": "2026-11-10"
+      "sha256": "ccaac72c5d91765216a8f9ca8709b3d5912d2f34051800eba783fb63a8463dfe",
+      "run": "52505282016",
+      "measuredAt": "2026-12-29"
     },
     {
       "module": "verify-findings",

@@ -3,8 +3,8 @@
  "probeMissions": [],
  "verdicts": [
   {
-   "key": "537|29|537|34|StringLiteral|\"\"",
-   "line": 537,
+   "key": "687|29|687|34|StringLiteral|\"\"",
+   "line": 687,
    "mutator": "StringLiteral",
    "filing": "hole",
    "evidence": "endsWith('') is always true: every non-.md file in runward/adr/ enters the count of decisions. Measured recipe: mission init + ADR-0007 accepted + notes.txt in adr/; `check --coverage` shipped: 'Decisions 1/1 ratified', mutated: 'Decisions 2/2 ratified' — draft notes counted as a RATIFIED decision (unratifiedAdrs, not mutated, skips non-.md files, so nothing lists it as to ratify). This is the ADR-0013 ratio the operator acts on. Why nothing sees it: the net's only coverage assertion (smoke: 'Decisions 1/1 ratified') runs on an adr/ containing only .md files; smoke replayed on the mutated build: green; decisionCoverage is only imported by commands/check.js.",
@@ -12,8 +12,8 @@
    "stableKey": "conformance\u0001decisionCoverage\u0001StringLiteral\u0001\"\"\u0001\".md\"\u0001if (!f.endsWith(\".md\") || f === \"ADR-0000-template.md\" || f.toUpperCase() === \"README.MD\")"
   },
   {
-   "key": "540|17|540|35|ConditionalExpression|true",
-   "line": 540,
+   "key": "690|17|690|35|ConditionalExpression|true",
+   "line": 690,
    "mutator": "ConditionalExpression",
    "filing": "hole",
    "evidence": "Every file goes through the DRAFT branch: a NON-draft rejected ADR is evicted from the total (its Status: rejected line triggers the exclusion reserved for DRAFTs, ADR-0038). Measured recipe: mission init + ADR-0007 accepted + ADR-0009-rejected-idea.md ('**Status**: rejected', ordinary name); `check --coverage` shipped: 'Decisions 2/2 ratified' (a rejected decision is a recorded decision, counted), mutated: 'Decisions 1/1 ratified' — the count silently loses a decision from the corpus. Why nothing sees it: smoke's coverage fixture has no rejected ADR (template excluded + ADR-0007 accepted give 1/1 in both worlds); smoke replayed on the mutated build: green.",
@@ -21,8 +21,8 @@
    "stableKey": "conformance\u0001decisionCoverage\u0001ConditionalExpression\u0001true\u0001/^DRAFT-/i.test(f)\u0001if (/^DRAFT-/i.test(f)) {"
   },
   {
-   "key": "540|17|540|35|ConditionalExpression|false",
-   "line": 540,
+   "key": "690|17|690|35|ConditionalExpression|false",
+   "line": 690,
    "mutator": "ConditionalExpression",
    "filing": "hole",
    "evidence": "The DRAFT branch no longer applies: a rejected DRAFT — the operator's durable 'not a decision' (ADR-0038) — is counted. Measured recipe: mission init + ADR-0007 accepted + DRAFT-ADR-0010-rejected.md ('**Status**: rejected'); `check --coverage` shipped: 'Decisions 1/1 ratified' (excluded), mutated: 'Decisions 2/2 ratified' — and it counts as RATIFIED, because unratifiedAdrs (not mutated) excludes rejected DRAFTs from its list. The ratio swells in the most optimistic direction, the worst one for a figure the operator acts on. Why nothing sees it: no rejected DRAFT in the legs' fixtures; smoke replayed on the mutated build: green.",
@@ -30,8 +30,8 @@
    "stableKey": "conformance\u0001decisionCoverage\u0001ConditionalExpression\u0001false\u0001/^DRAFT-/i.test(f)\u0001if (/^DRAFT-/i.test(f)) {"
   },
   {
-   "key": "540|17|540|27|Regex|/DRAFT-/i",
-   "line": 540,
+   "key": "690|17|690|27|Regex|/DRAFT-/i",
+   "line": 690,
    "mutator": "Regex",
    "filing": "hole",
    "evidence": "Anchor ^ lost: an ADR name containing 'draft-' as an infix is routed into the DRAFT branch. Measured recipe: mission init + ADR-0007 accepted + ADR-0011-remove-draft-workflow.md ('**Status**: rejected' — a real rejected ADR whose SUBJECT mentions a draft workflow, a perfectly plausible input); `check --coverage` shipped: 'Decisions 2/2 ratified' (non-DRAFT rejected ADR = counted decision), mutated: 'Decisions 1/1 ratified' (treated as a rejected DRAFT, evicted). Why nothing sees it: no fixture name in the legs contains 'DRAFT-' as an infix; smoke replayed on the mutated build: green.",
@@ -39,8 +39,8 @@
    "stableKey": "conformance\u0001decisionCoverage\u0001Regex\u0001/DRAFT-/i\u0001/^DRAFT-/i\u0001if (/^DRAFT-/i.test(f)) {"
   },
   {
-   "key": "545|28|545|32|BooleanLiteral|false",
-   "line": 545,
+   "key": "695|28|695|32|BooleanLiteral|false",
+   "line": 695,
    "mutator": "BooleanLiteral",
    "filing": "hole",
    "evidence": "The DRAFT branch's catch now answers 'excluded': an unreadable DRAFT disappears from the total while staying in the to-ratify list (unratifiedAdrs, not mutated, pushes it through its own catch). Measured recipe: mission init + ADR-0007 accepted + DRAFT-ADR-0016-locked.md at chmod 000; `check --coverage` shipped: 'Decisions 1/2 ratified (1 to ratify)' + the DRAFT listed; mutated: 'Decisions 0/1 ratified (1 to ratify)' + the SAME DRAFT listed — total cut short, ratified crushed to 0 by the Math.max clamp, a self-contradicting display (1 file to ratify outside a total that no longer contains it). Why nothing sees it: no fixture in the legs places an unreadable file in adr/; smoke replayed on the mutated build: green.",
@@ -48,26 +48,8 @@
    "stableKey": "conformance\u0001decisionCoverage\u0001BooleanLiteral\u0001false\u0001true\u0001return true;"
   },
   {
-   "key": "544|23|546|18|BlockStatement|{}",
-   "line": 544,
-   "mutator": "BlockStatement",
-   "filing": "hole",
-   "evidence": "NOT YET INSTRUCTED — filed as a hole because no measurement has decided it (the isRegularFile precedent). Survived pass 1 (the unit suite, Stryker status Survived) in mutation-ratchet.yml run 39494816126 (mode=measure, this module alone) on branch chore/mutation-register-0.44 at commit 0484d35 (main after #412), merged report sha256 e233ab8b49b455e27515118c83b74b7702774476b210b65d370ea3446b8f34d5 (single-module runs write no signed summary; the ratchet's merge, re-run on the run's chunk artifacts, gives the same survivor keys); the code it sits on was changed or added between 0.43.1 and main after 0.44.0 (#410, #411 or the 0.44.0 release). Pass 2 (the whole net) has NOT been run on it and no probe mission has applied it, so this filing claims only that the unit suite does not kill it: it is neither a measured defect nor a measured equivalence. Filed by the 0.44.0 closing loop.",
-   "argument": "NOT YET INSTRUCTED — filed as a hole because no measurement has decided it (the isRegularFile precedent). Survived pass 1 (the unit suite, Stryker status Survived) in mutation-ratchet.yml run 39494816126 (mode=measure, this module alone) on branch chore/mutation-register-0.44 at commit 0484d35 (main after #412), merged report sha256 e233ab8b49b455e27515118c83b74b7702774476b210b65d370ea3446b8f34d5 (single-module runs write no signed summary; the ratchet's merge, re-run on the run's chunk artifacts, gives the same survivor keys); the code it sits on was changed or added between 0.43.1 and main after 0.44.0 (#410, #411 or the 0.44.0 release). Pass 2 (the whole net) has NOT been run on it and no probe mission has applied it, so this filing claims only that the unit suite does not kill it: it is neither a measured defect nor a measured equivalence. Filed by the 0.44.0 closing loop.",
-   "stableKey": "conformance\u0001decisionCoverage\u0001BlockStatement\u0001{}\u0001{ return true; }\u0001catch {"
-  },
-  {
-   "key": "540|37|547|14|BlockStatement|{}",
-   "line": 540,
-   "mutator": "BlockStatement",
-   "filing": "hole",
-   "evidence": "NOT YET INSTRUCTED: filed as a hole because no measurement has decided it (the isRegularFile precedent). Survived pass 1 (the unit suite, Stryker status Survived) in mutation-ratchet.yml run 42221674154 (mode=measure, this module alone) on branch integration/2026-11-06-b at commit 51675dc (Stryker 10.0.0, now in main); the report's embedded source is byte-identical to the build of main at 5a9cdf0 (after #496), and Stryker 10.1.1 on that build places the same mutants (mutator and line span) in the run's own chunks, merged report sha256 a835092deccf80159a98c5ea5eb24fec210a3109f41765a594917ffa24ea5efb (single-module runs write no signed summary); it is not among the survivors of the module's previous filing (run 40617442006 2026-10-28, measured ): the code it sits on, or the tests that reach it, changed between that measurement and main at 5a9cdf0. Pass 2 (the whole net) has NOT been run on it and no probe mission has applied it, so this filing claims only that the unit suite does not kill it: it is neither a measured defect nor a measured equivalence. Filed by the 0.47.0 release preparation.",
-   "argument": "NOT YET INSTRUCTED: filed as a hole because no measurement has decided it (the isRegularFile precedent). Survived pass 1 (the unit suite, Stryker status Survived) in mutation-ratchet.yml run 42221674154 (mode=measure, this module alone) on branch integration/2026-11-06-b at commit 51675dc (Stryker 10.0.0, now in main); the report's embedded source is byte-identical to the build of main at 5a9cdf0 (after #496), and Stryker 10.1.1 on that build places the same mutants (mutator and line span) in the run's own chunks, merged report sha256 a835092deccf80159a98c5ea5eb24fec210a3109f41765a594917ffa24ea5efb (single-module runs write no signed summary); it is not among the survivors of the module's previous filing (run 40617442006 2026-10-28, measured ): the code it sits on, or the tests that reach it, changed between that measurement and main at 5a9cdf0. Pass 2 (the whole net) has NOT been run on it and no probe mission has applied it, so this filing claims only that the unit suite does not kill it: it is neither a measured defect nor a measured equivalence. Filed by the 0.47.0 release preparation.",
-   "stableKey": "conformance\u0001decisionCoverage\u0001BlockStatement\u0001{}\u0001{ try { return !STATUS_REJECTED.test(readFileSync(join(dir, f), \"utf8\")); } catch { return true; } }\u0001if (/^DRAFT-/i.test(f)) {"
-  },
-  {
-   "key": "541|21|543|18|BlockStatement|{}",
-   "line": 541,
+   "key": "691|21|693|18|BlockStatement|{}",
+   "line": 691,
    "mutator": "BlockStatement",
    "filing": "hole",
    "evidence": "NOT YET INSTRUCTED: filed as a hole because no measurement has decided it (the isRegularFile precedent). Survived pass 1 (the unit suite, Stryker status Survived) in mutation-ratchet.yml run 42221674154 (mode=measure, this module alone) on branch integration/2026-11-06-b at commit 51675dc (Stryker 10.0.0, now in main); the report's embedded source is byte-identical to the build of main at 5a9cdf0 (after #496), and Stryker 10.1.1 on that build places the same mutants (mutator and line span) in the run's own chunks, merged report sha256 a835092deccf80159a98c5ea5eb24fec210a3109f41765a594917ffa24ea5efb (single-module runs write no signed summary); it is not among the survivors of the module's previous filing (run 40617442006 2026-10-28, measured ): the code it sits on, or the tests that reach it, changed between that measurement and main at 5a9cdf0. Pass 2 (the whole net) has NOT been run on it and no probe mission has applied it, so this filing claims only that the unit suite does not kill it: it is neither a measured defect nor a measured equivalence. Filed by the 0.47.0 release preparation.",
@@ -75,8 +57,8 @@
    "stableKey": "conformance\u0001decisionCoverage\u0001BlockStatement\u0001{}\u0001{ return !STATUS_REJECTED.test(readFileSync(join(dir, f), \"utf8\")); }\u0001try {"
   },
   {
-   "key": "542|77|542|83|StringLiteral|\"\"",
-   "line": 542,
+   "key": "692|77|692|83|StringLiteral|\"\"",
+   "line": 692,
    "mutator": "StringLiteral",
    "filing": "hole",
    "evidence": "NOT YET INSTRUCTED: filed as a hole because no measurement has decided it (the isRegularFile precedent). Survived pass 1 (the unit suite, Stryker status Survived) in mutation-ratchet.yml run 42221674154 (mode=measure, this module alone) on branch integration/2026-11-06-b at commit 51675dc (Stryker 10.0.0, now in main); the report's embedded source is byte-identical to the build of main at 5a9cdf0 (after #496), and Stryker 10.1.1 on that build places the same mutants (mutator and line span) in the run's own chunks, merged report sha256 a835092deccf80159a98c5ea5eb24fec210a3109f41765a594917ffa24ea5efb (single-module runs write no signed summary); it is not among the survivors of the module's previous filing (run 40617442006 2026-10-28, measured ): the code it sits on, or the tests that reach it, changed between that measurement and main at 5a9cdf0. Pass 2 (the whole net) has NOT been run on it and no probe mission has applied it, so this filing claims only that the unit suite does not kill it: it is neither a measured defect nor a measured equivalence. Filed by the 0.47.0 release preparation.",

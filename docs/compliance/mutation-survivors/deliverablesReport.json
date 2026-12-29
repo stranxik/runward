@@ -1,0 +1,78 @@
+{
+ "function": "deliverablesReport",
+ "probeMissions": [],
+ "verdicts": [
+  {
+   "key": "595|17|595|44|LogicalOperator|p.kind === \"adr\" && !p.path",
+   "line": 595,
+   "mutator": "LogicalOperator",
+   "filing": "equivalent",
+   "evidence": "An adr: pointer has no path, and a file: or test: pointer with no path is malformed and already refused above. Either half of the condition skips the same pointers. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "An adr: pointer has no path, and a file: or test: pointer with no path is malformed and already refused above. Either half of the condition skips the same pointers. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliverablesReport\u0001LogicalOperator\u0001p.kind === \"adr\" && !p.path\u0001p.kind === \"adr\" || !p.path\u0001if (p.kind === \"adr\" || !p.path)"
+  },
+  {
+   "key": "595|17|595|33|ConditionalExpression|false",
+   "line": 595,
+   "mutator": "ConditionalExpression",
+   "filing": "equivalent",
+   "evidence": "An adr: pointer has no path, and a file: or test: pointer with no path is malformed and already refused above. Either half of the condition skips the same pointers. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "An adr: pointer has no path, and a file: or test: pointer with no path is malformed and already refused above. Either half of the condition skips the same pointers. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliverablesReport\u0001ConditionalExpression\u0001false\u0001p.kind === \"adr\"\u0001if (p.kind === \"adr\" || !p.path)"
+  },
+  {
+   "key": "595|28|595|33|StringLiteral|\"\"",
+   "line": 595,
+   "mutator": "StringLiteral",
+   "filing": "equivalent",
+   "evidence": "An adr: pointer has no path, and a file: or test: pointer with no path is malformed and already refused above. Either half of the condition skips the same pointers. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "An adr: pointer has no path, and a file: or test: pointer with no path is malformed and already refused above. Either half of the condition skips the same pointers. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliverablesReport\u0001StringLiteral\u0001\"\"\u0001\"adr\"\u0001if (p.kind === \"adr\" || !p.path)"
+  },
+  {
+   "key": "603|26|603|31|BooleanLiteral|true",
+   "line": 603,
+   "mutator": "BooleanLiteral",
+   "filing": "equivalent",
+   "evidence": "The initial value is always replaced: by the try, or by its catch. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "The initial value is always replaced: by the try, or by its catch. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliverablesReport\u0001BooleanLiteral\u0001true\u0001false\u0001let isFile = false;"
+  },
+  {
+   "key": "607|19|609|14|BlockStatement|{}",
+   "line": 607,
+   "mutator": "BlockStatement",
+   "filing": "equivalent",
+   "evidence": "The catch writes the value the variable already holds. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "The catch writes the value the variable already holds. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliverablesReport\u0001BlockStatement\u0001{}\u0001{ isFile = false; }\u0001catch {"
+  },
+  {
+   "key": "608|26|608|31|BooleanLiteral|true",
+   "line": 608,
+   "mutator": "BooleanLiteral",
+   "filing": "equivalent",
+   "evidence": "resolveEvidencePath has just found the path, so statSync throws only if the file vanishes between the two calls. No state of the tree reaches this line. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "resolveEvidencePath has just found the path, so statSync throws only if the file vanishes between the two calls. No state of the tree reaches this line. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliverablesReport\u0001BooleanLiteral\u0001true\u0001false\u0001isFile = false;"
+  },
+  {
+   "key": "615|17|615|34|ConditionalExpression|true",
+   "line": 615,
+   "mutator": "ConditionalExpression",
+   "filing": "equivalent",
+   "evidence": "Only a test: pointer carries a test name, so the check on the name that follows already says it. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "Only a test: pointer carries a test name, so the check on the name that follows already says it. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliverablesReport\u0001ConditionalExpression\u0001true\u0001p.kind === \"test\"\u0001if (p.kind === \"test\" && p.testName !== undefined && !cited.has(p.testName)) {"
+  },
+  {
+   "key": "578|9|578|30|ConditionalExpression|false",
+   "line": 578,
+   "mutator": "ConditionalExpression",
+   "filing": "equivalent",
+   "evidence": "An early return: with no declared deliverable the loop below has nothing to read and the same empty list is returned. Survives the unit suite of 2026-12-29 and the whole net.",
+   "argument": "An early return: with no declared deliverable the loop below has nothing to read and the same empty list is returned. Survives the unit suite of 2026-12-29 and the whole net.",
+   "stableKey": "conformance\u0001deliverablesReport\u0001ConditionalExpression\u0001false\u0001declared.length === 0\u0001if (declared.length === 0)"
+  }
+ ]
+}

@@ -1,0 +1,292 @@
+{
+ "schema": "https://runward.dev/ratchet-summary/v1",
+ "adr": "ADR-0079",
+ "repository": "stranxik/runward",
+ "version": "0.47.0",
+ "commit": "5cccc0804f333846bfff15ff1e328c8ed5d794b6",
+ "ref": "v0.47.0",
+ "event": "release",
+ "run": {
+  "id": "43746539522",
+  "attempt": "1"
+ },
+ "verdict": "refused",
+ "modules": [
+  {
+   "module": "attestation",
+   "answer": "refused",
+   "chunks": {
+    "expected": 2,
+    "measured": 1
+   },
+   "survivorsMeasured": null,
+   "survivorsFiled": 100,
+   "mergedReportSha256": null
+  },
+  {
+   "module": "check-contract",
+   "answer": "refused",
+   "chunks": {
+    "expected": 3,
+    "measured": 1
+   },
+   "survivorsMeasured": null,
+   "survivorsFiled": 76,
+   "mergedReportSha256": null
+  },
+  {
+   "module": "citations",
+   "answer": "describes",
+   "chunks": {
+    "expected": 1,
+    "measured": 1
+   },
+   "survivorsMeasured": 4,
+   "survivorsFiled": 4,
+   "mergedReportSha256": "19954c270eeacf1e27d6d81b758c9b15d364f66e4e0c4b0057024003eaa2465d"
+  },
+  {
+   "module": "compliance",
+   "answer": "describes",
+   "chunks": {
+    "expected": 5,
+    "measured": 5
+   },
+   "survivorsMeasured": 102,
+   "survivorsFiled": 102,
+   "mergedReportSha256": "7293a86b66b2a860c1fb570daa754693105dae536618c129563317f4048ec5ea"
+  },
+  {
+   "module": "conformance",
+   "answer": "describes",
+   "chunks": {
+    "expected": 12,
+    "measured": 12
+   },
+   "survivorsMeasured": 201,
+   "survivorsFiled": 201,
+   "mergedReportSha256": "e7e13ca7284985fc76f05447f558feb91886a5cbd98111f024223cfb94ec9a9b"
+  },
+  {
+   "module": "delegation",
+   "answer": "mismatch",
+   "chunks": {
+    "expected": 5,
+    "measured": 5
+   },
+   "survivorsMeasured": 74,
+   "survivorsFiled": 73,
+   "mergedReportSha256": "71caf01a541ee34c0f3fc0085b93e1f7ac9b47bd9be40aecac6a6d94a76d60ea"
+  },
+  {
+   "module": "delegation-sample",
+   "answer": "describes",
+   "chunks": {
+    "expected": 5,
+    "measured": 5
+   },
+   "survivorsMeasured": 67,
+   "survivorsFiled": 67,
+   "mergedReportSha256": "6fea4958b76cedaec22f359df20583aac4ad3c98ce6529c47cabda3d235c1ed0"
+  },
+  {
+   "module": "evidence",
+   "answer": "refused",
+   "chunks": {
+    "expected": 23,
+    "measured": 18
+   },
+   "survivorsMeasured": null,
+   "survivorsFiled": 724,
+   "mergedReportSha256": null
+  },
+  {
+   "module": "gate-hook",
+   "answer": "describes",
+   "chunks": {
+    "expected": 1,
+    "measured": 1
+   },
+   "survivorsMeasured": 7,
+   "survivorsFiled": 7,
+   "mergedReportSha256": "0ef64c1e3d7ffb69aacc19137cf4fe90e7cd9544c17874c7db6f0e41bcba520d"
+  },
+  {
+   "module": "identity",
+   "answer": "describes",
+   "chunks": {
+    "expected": 1,
+    "measured": 1
+   },
+   "survivorsMeasured": 9,
+   "survivorsFiled": 9,
+   "mergedReportSha256": "66fcfa503ac23a004f879878ff2f9d1458180385472445c1845e0b508574ca00"
+  },
+  {
+   "module": "mission",
+   "answer": "refused",
+   "chunks": {
+    "expected": 30,
+    "measured": 27
+   },
+   "survivorsMeasured": null,
+   "survivorsFiled": 636,
+   "mergedReportSha256": null
+  },
+  {
+   "module": "paths",
+   "answer": "describes",
+   "chunks": {
+    "expected": 1,
+    "measured": 1
+   },
+   "survivorsMeasured": 1,
+   "survivorsFiled": 1,
+   "mergedReportSha256": "ed556ae4e1dfdb02566e2f185a864a0be6c6a0382a9f1b6036833097e27612ac"
+  },
+  {
+   "module": "ratify",
+   "answer": "describes",
+   "chunks": {
+    "expected": 3,
+    "measured": 3
+   },
+   "survivorsMeasured": 33,
+   "survivorsFiled": 33,
+   "mergedReportSha256": "c195f429e1d07eaa2e60e16c07c7f96eaae2693559858b5571be88716de4dc69"
+  },
+  {
+   "module": "rules",
+   "answer": "refused",
+   "chunks": {
+    "expected": 2,
+    "measured": 1
+   },
+   "survivorsMeasured": null,
+   "survivorsFiled": 18,
+   "mergedReportSha256": null
+  },
+  {
+   "module": "sarif",
+   "answer": "mismatch",
+   "chunks": {
+    "expected": 3,
+    "measured": 3
+   },
+   "survivorsMeasured": 62,
+   "survivorsFiled": 57,
+   "mergedReportSha256": "9c6451db0836c82526d0aebd900f7440129c8c65999cdaf3a833a1c028e4f53a"
+  },
+  {
+   "module": "scaffold-lock",
+   "answer": "describes",
+   "chunks": {
+    "expected": 2,
+    "measured": 2
+   },
+   "survivorsMeasured": 30,
+   "survivorsFiled": 30,
+   "mergedReportSha256": "c071b45ff285cc819d0020bfbceea537da9a7958535357ec6fb03a361baa949f"
+  },
+  {
+   "module": "spec-conformance",
+   "answer": "describes",
+   "chunks": {
+    "expected": 3,
+    "measured": 3
+   },
+   "survivorsMeasured": 33,
+   "survivorsFiled": 33,
+   "mergedReportSha256": "f1d1dba426cd6fc890ee7a55ed82a6f5dca9943068186beefb553a08219b6d50"
+  },
+  {
+   "module": "territory",
+   "answer": "describes",
+   "chunks": {
+    "expected": 3,
+    "measured": 3
+   },
+   "survivorsMeasured": 36,
+   "survivorsFiled": 36,
+   "mergedReportSha256": "66a4a94e05c3ced59b2c90357fe7d18ae0117d8aa2c794926ef2e14c2251e580"
+  },
+  {
+   "module": "territory-map",
+   "answer": "describes",
+   "chunks": {
+    "expected": 2,
+    "measured": 2
+   },
+   "survivorsMeasured": 16,
+   "survivorsFiled": 16,
+   "mergedReportSha256": "56a78c4e9039c9aa58907ef633984c4c545aa66108d76b9f8fdf5446ea6d490b"
+  },
+  {
+   "module": "tool-adapters",
+   "answer": "describes",
+   "chunks": {
+    "expected": 8,
+    "measured": 8
+   },
+   "survivorsMeasured": 100,
+   "survivorsFiled": 100,
+   "mergedReportSha256": "a9e80730ed644725853ddd74fb2548711d22d59d77c08b7a816a1873b1b7b988"
+  },
+  {
+   "module": "verdict",
+   "answer": "refused",
+   "chunks": {
+    "expected": 5,
+    "measured": 2
+   },
+   "survivorsMeasured": null,
+   "survivorsFiled": 96,
+   "mergedReportSha256": null
+  },
+  {
+   "module": "verify-findings",
+   "answer": "describes",
+   "chunks": {
+    "expected": 1,
+    "measured": 1
+   },
+   "survivorsMeasured": 8,
+   "survivorsFiled": 8,
+   "mergedReportSha256": "bca0bcd019b135c589f0ff7a0987e96dada943db85a8415a1a3ba5ff7c1f243f"
+  },
+  {
+   "module": "wire-install",
+   "answer": "describes",
+   "chunks": {
+    "expected": 1,
+    "measured": 1
+   },
+   "survivorsMeasured": 18,
+   "survivorsFiled": 18,
+   "mergedReportSha256": "f594efd663479015caada6b9a0b071c8dcf8dbf06148f6975395df5394d32220"
+  },
+  {
+   "module": "witness",
+   "answer": "describes",
+   "chunks": {
+    "expected": 17,
+    "measured": 17
+   },
+   "survivorsMeasured": 412,
+   "survivorsFiled": 412,
+   "mergedReportSha256": "130c5a7940a9ad579e94272724aec94b8f7d8fe4cc1a698be15de836f309e6c9"
+  },
+  {
+   "module": "workflow-contract",
+   "answer": "describes",
+   "chunks": {
+    "expected": 2,
+    "measured": 2
+   },
+   "survivorsMeasured": 33,
+   "survivorsFiled": 33,
+   "mergedReportSha256": "c45acec4191f42e3c3c35739f7e2572583f4ac37a534478d2daed793ebf52a72"
+  }
+ ],
+ "nonScope": "This summary proves what the ratchet measured and answered on this run. It does not prove that the register's qualifications (hole, equivalent, …) are right: that judgement lives in the reviewed register."
+}
