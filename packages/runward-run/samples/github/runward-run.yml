@@ -76,7 +76,7 @@ jobs:
           POLICY
       - name: The expected set, derived from the tree by runward (exit 1 or 5 is expected before a run)
         env:
-          RUNWARD_VERSION: "0.47.0"
+          RUNWARD_VERSION: "0.48.0"
         run: |
           case "$RUNWARD_VERSION" in ""|*[!0-9.]*) echo "::error::invalid runward version"; exit 2;; esac
           set +e
@@ -191,7 +191,7 @@ jobs:
           node-version: "24"
       - name: runward reads the reports, the Statement and its bundle at rest (it counts the signature)
         env:
-          RUNWARD_VERSION: "0.47.0"
+          RUNWARD_VERSION: "0.48.0"
         run: |
           case "$RUNWARD_VERSION" in ""|*[!0-9.]*) echo "::error::invalid runward version"; exit 2;; esac
           npx --yes "runward@$RUNWARD_VERSION" check -p mission --strict --require attested

@@ -91,7 +91,7 @@ Rust reading has its own
 | Pin in `runward/scaffold-lock.json` | Reads |
 |---|---|
 | `runward-analysis/1` (0.47.0) | JavaScript and TypeScript. `.rs` files are listed as not analysed |
-| `runward-analysis/2` (what `runward init` pins) | the same, and Rust |
+| `runward-analysis/2` (0.48.0, what `runward init` pins) | the same, and Rust |
 
 An upgrade of runward never changes the pin. To have an existing mission's Rust read, change the line.
 

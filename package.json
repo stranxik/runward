@@ -1,6 +1,6 @@
 {
   "name": "runward",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "description": "Your agent says it's done. runward asks for the proof. A command, not a model, checks that every claim points to something that exists. Open source, MIT.",
   "keywords": [
     "agentic",

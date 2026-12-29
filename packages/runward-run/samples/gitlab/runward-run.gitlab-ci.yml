@@ -29,7 +29,7 @@
 stages: [execute, sign, gate]
 
 variables:
-  RUNWARD_VERSION: "0.47.0"
+  RUNWARD_VERSION: "0.48.0"
   RUNWARD_SRC: "https://github.com/stranxik/runward.git" # REPLACE on an offline instance: your mirror
   RUNWARD_COMMIT: "0000000000000000000000000000000000000000" # REPLACE: the stranxik/runward commit you take runward-run from
 
