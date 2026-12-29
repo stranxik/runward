@@ -152,6 +152,156 @@ test("the label in a bullet, or with its colon inside the bold, is read", () => 
   }
 });
 
+// ── Where the list starts, stops and splits ─────────────────────────────────────────────────────
+// Each case below is a change to the reader that the 2026-12-29 mutation measure found unwatched.
+
+const BOTH = ["src/a.ts", "src/b.ts"];
+
+test("an unreadable promise is quoted as written, and an empty one says so", () => {
+  for (const list of ["", "  "]) assert.match(reportOf(list)[0], /names nothing, which the gate cannot check/, JSON.stringify(list));
+  assert.match(reportOf("src/a.ts, src/b.ts", BOTH)[0], /names src\/a\.ts, src\/b\.ts, which the gate cannot check/);
+});
+
+test("a long unreadable promise is shortened past 120 characters, and only then", () => {
+  const word = (n) => "x".repeat(n);
+  assert.ok(reportOf(word(120))[0].includes(`names ${word(120)}, which`));
+  assert.ok(reportOf(word(121))[0].includes(`names ${word(117)}..., which`));
+});
+
+test("every way of writing a path without its prefix is refused beside a readable pointer", () => {
+  for (const item of ["src/bin", "b.ts", "main.c", "(`src/b.ts`)", "the file:Makefile rule"]) {
+    const problems = reportOf(`file:src/a.ts, ${item}`, BOTH);
+    assert.equal(problems.length, 1, item);
+    assert.ok(problems[0].includes(`names ${item}, which the gate cannot check`), problems[0]);
+  }
+});
+
+test("prose beside a readable pointer is not taken for a path", () => {
+  for (const item of ["i.e. the reader", "the (src/b.ts) reader", "adr:0001"]) {
+    assert.deepEqual(reportOf(`file:src/a.ts, ${item}`, BOTH), [], item);
+  }
+});
+
+test("a comma inside a test's name does not split it, even before a path", () => {
+  const problems = reportOf('test:reports/junit.xml::"reads a, src/b.ts"', ["reports/junit.xml"]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /no applied row cites the test "reads a, src\/b\.ts"/);
+});
+
+test("each bullet is its own item, however it is indented", () => {
+  for (const bullet of ["- src/b.ts", "* src/b.ts", "  - src/b.ts", "-   src/b.ts"]) {
+    const problems = reportOf(`file:src/a.ts\n${bullet}`, BOTH);
+    assert.equal(problems.length, 1, bullet);
+    assert.match(problems[0], /names src\/b\.ts, which the gate cannot check/);
+  }
+});
+
+test("a wrapped line continues the item it wraps", () => {
+  for (const line of ["(the reader)", "the reader - src/old.ts before", "C# reader | table **bold**"]) {
+    assert.deepEqual(reportOf(`file:src/a.ts\n${line}`, BOTH), [], line);
+  }
+  for (const line of ["see #12, file:src/gone.ts", "C# reader, file:src/gone.ts", "one | two, file:src/gone.ts", "a **bold** word, file:src/gone.ts"]) {
+    const problems = reportOf(`file:src/a.ts\n${line}`, BOTH);
+    assert.equal(problems.length, 1, line);
+    assert.match(problems[0], /src\/gone\.ts, which does not resolve/);
+  }
+});
+
+test("a blank line, a heading, a table or the next label ends the list", () => {
+  for (const end of ["   ", "  ## Context", "| a | b |", "**Relates to**: x", "- **Relates to**: x", "*   **Relates to**: x"]) {
+    assert.deepEqual(reportOf(`file:src/a.ts\n${end}, src/x.ts\nand, src/y.ts`.replace("   , src/x.ts", "   "), BOTH), [], JSON.stringify(end));
+  }
+});
+
+test("the label is read on the first line, after a wide bullet, or with a space before its colon", () => {
+  for (const [label, first] of [["**Delivers**: file:src/gone.ts", true], ["-   **Delivers**: file:src/gone.ts", false], ["**Delivers** : file:src/gone.ts", false]]) {
+    const m = miniMission(undefined);
+    try {
+      const body = first ? `${label}\n\n${adr(undefined)}` : adr(undefined).replace("## Context", `${label}\n\n## Context`);
+      writeFileSync(join(m.mission, "adr", "ADR-0999-delivers.md"), body);
+      const problems = deliverablesReport(m.mission).map((g) => g.problem);
+      assert.equal(problems.length, 1, label);
+      assert.match(problems[0], /names file:src\/gone\.ts, which does not resolve/);
+    } finally { m.drop(); }
+  }
+});
+
+// ── Which decisions promise ─────────────────────────────────────────────────────────────────────
+
+test("a pointer the grammar refuses is one gap, with the reason", () => {
+  const m = miniMission('test:reports/junit.xml::"says "hi" loud"');
+  try {
+    const gaps = deliverablesReport(m.mission);
+    assert.equal(gaps.length, 1);
+    assert.equal(gaps[0].id, "ADR-0999");
+    assert.equal(gaps[0].kind, "deliverable-missing");
+    assert.match(gaps[0].problem, /names test:reports\/junit\.xml::.*, which cannot be read: .*cannot appear inside a quoted test name/);
+  } finally { m.drop(); }
+});
+
+test("a gap says which file carries the promise, and every kind of gap has its kind", () => {
+  const m = miniMission("file:src/gone.ts, src/b.ts");
+  try {
+    const gaps = deliverablesReport(m.mission);
+    assert.equal(gaps.length, 2);
+    for (const g of gaps) {
+      assert.equal(g.id, "ADR-0999");
+      assert.equal(g.file, "runward/adr/ADR-0999-delivers.md");
+      assert.equal(g.kind, "deliverable-missing");
+    }
+  } finally { m.drop(); }
+});
+
+test("a proposed decision, or an id two files claim, promises nothing yet", () => {
+  const m = miniMission("file:src/gone.ts");
+  try {
+    const at = (name) => join(m.mission, "adr", name);
+    writeFileSync(at("ADR-0999-delivers.md"), adr("file:src/gone.ts").replace("accepted", "proposed"));
+    assert.deepEqual(declaredDeliverables(m.mission), [], "proposed");
+    writeFileSync(at("ADR-0999-delivers.md"), adr("file:src/gone.ts"));
+    writeFileSync(at("ADR-0999-twin.md"), adr("file:src/gone.ts"));
+    assert.deepEqual(declaredDeliverables(m.mission), [], "two files, one id");
+  } finally { m.drop(); }
+});
+
+test("what is not a readable decision beside one is passed over, and the promise still holds", () => {
+  const m = miniMission("file:src/gone.ts");
+  try {
+    mkdirSync(join(m.mission, "adr", "ADR-0998-folder.md"));
+    writeFileSync(join(m.mission, "adr", "ADR-draft.md"), adr("file:src/other.ts"));
+    writeFileSync(join(m.mission, "adr", "README.md"), adr("file:src/other.ts"));
+    assert.deepEqual(declaredDeliverables(m.mission).map((d) => d.id), ["ADR-0999"]);
+  } finally { m.drop(); }
+});
+
+test("a copy that is not a .md file promises nothing", () => {
+  for (const name of ["ADR-0998-notes.txt", "ADR-0998-old.md.bak"]) {
+    const m = miniMission(undefined);
+    try {
+      writeFileSync(join(m.mission, "adr", name), adr("file:src/gone.ts"));
+      assert.deepEqual(declaredDeliverables(m.mission), [], name);
+    } finally { m.drop(); }
+  }
+});
+
+test("an id held in two journals promises once, from the journal the gate resolves it in", () => {
+  const m = miniMission("file:src/gone.ts");
+  try {
+    mkdirSync(join(m.dir, "docs", "adr"), { recursive: true });
+    writeFileSync(join(m.dir, "docs", "adr", "ADR-0999-older.md"), adr("file:src/older.ts"));
+    assert.deepEqual(declaredDeliverables(m.mission).map((d) => d.file), ["runward/adr/ADR-0999-delivers.md"]);
+  } finally { m.drop(); }
+});
+
+test("a journal path that is a file declares nothing, without a crash", () => {
+  const m = miniMission(undefined);
+  try {
+    rmSync(join(m.mission, "adr"), { recursive: true });
+    writeFileSync(join(m.mission, "adr"), "not a directory\n");
+    assert.deepEqual(declaredDeliverables(m.mission), []);
+  } finally { m.drop(); }
+});
+
 // ── Citation ─────────────────────────────────────────────────────────────────────────────────────
 
 test("a test whose name no applied row cites is refused, even though the file exists", () => {
@@ -174,6 +324,23 @@ test("a test name an applied row cites reaches the verdict and is green", () => 
     writeFileSync(join(m.mission, "architecture.md"), manifest('| some-rule | applied | test:reports/junit.xml::"login works" |'));
     assert.deepEqual(deliverablesReport(m.mission), []);
   } finally { m.drop(); }
+});
+
+test("only an applied row counts as a citation, and an unreadable deliverable is passed over", () => {
+  const m = miniMission('test:reports/junit.xml::"login works"');
+  try {
+    mkdirSync(join(m.dir, "reports"), { recursive: true });
+    writeFileSync(join(m.dir, "reports", "junit.xml"), "<testsuites></testsuites>\n");
+    writeFileSync(join(m.mission, "architecture.md"), manifest('| some-rule | not-applicable | test:reports/junit.xml::"login works" |'));
+    assert.equal(deliverablesReport(m.mission).length, 1, "a row that is not applied proves nothing");
+    rmSync(join(m.mission, "architecture.md"));
+    mkdirSync(join(m.mission, "architecture.md"));
+    assert.equal(deliverablesReport(m.mission).length, 1, "a directory in the deliverable's place");
+  } finally { m.drop(); }
+});
+
+test("a test file promised without a case name needs its file, and no citation", () => {
+  assert.deepEqual(reportOf("test:src/a.test.ts", ["src/a.test.ts"]), []);
 });
 
 // ── Opt-in ───────────────────────────────────────────────────────────────────────────────────────

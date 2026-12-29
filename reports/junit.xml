@@ -534,8 +534,26 @@
 	<testcase name="a list that runs on over several lines is read to its end" classname="test"/>
 	<testcase name="the text after the list is not part of it" classname="test"/>
 	<testcase name="the label in a bullet, or with its colon inside the bold, is read" classname="test"/>
+	<testcase name="an unreadable promise is quoted as written, and an empty one says so" classname="test"/>
+	<testcase name="a long unreadable promise is shortened past 120 characters, and only then" classname="test"/>
+	<testcase name="every way of writing a path without its prefix is refused beside a readable pointer" classname="test"/>
+	<testcase name="prose beside a readable pointer is not taken for a path" classname="test"/>
+	<testcase name="a comma inside a test's name does not split it, even before a path" classname="test"/>
+	<testcase name="each bullet is its own item, however it is indented" classname="test"/>
+	<testcase name="a wrapped line continues the item it wraps" classname="test"/>
+	<testcase name="a blank line, a heading, a table or the next label ends the list" classname="test"/>
+	<testcase name="the label is read on the first line, after a wide bullet, or with a space before its colon" classname="test"/>
+	<testcase name="a pointer the grammar refuses is one gap, with the reason" classname="test"/>
+	<testcase name="a gap says which file carries the promise, and every kind of gap has its kind" classname="test"/>
+	<testcase name="a proposed decision, or an id two files claim, promises nothing yet" classname="test"/>
+	<testcase name="what is not a readable decision beside one is passed over, and the promise still holds" classname="test"/>
+	<testcase name="a copy that is not a .md file promises nothing" classname="test"/>
+	<testcase name="an id held in two journals promises once, from the journal the gate resolves it in" classname="test"/>
+	<testcase name="a journal path that is a file declares nothing, without a crash" classname="test"/>
 	<testcase name="a test whose name no applied row cites is refused, even though the file exists" classname="test"/>
 	<testcase name="a test name an applied row cites reaches the verdict and is green" classname="test"/>
+	<testcase name="only an applied row counts as a citation, and an unreadable deliverable is passed over" classname="test"/>
+	<testcase name="a test file promised without a case name needs its file, and no citation" classname="test"/>
 	<testcase name="a decision without the label changes nothing" classname="test"/>
 	<testcase name="strict: an undelivered promise reddens a green mission, and delivering it restores the green" classname="test"/>
 	<testcase name="the JSON conformance table carries the gap with its kind" classname="test"/>
@@ -2286,7 +2304,7 @@
 	<testcase name="junitTestResult reads its answer from junitTestCases and nothing else" classname="test"/>
 	<testcase name="determinism: the same tree twice, and two checkouts in two directories, give byte-identical witnesses" classname="test"/>
 	<testcase name="size, measured: the example mission and runward's own mission (ADR-0089 estimated 20-30 KB on a mock)" classname="test"/>
-	<!-- witness bytes: example 66950, runward 61664 -->
+	<!-- witness bytes: example 66950, runward 61665 -->
 	<testcase name="stdout and the exit code are the same with and without --witness, green and red, text and --json" classname="test"/>
 	<testcase name="--dry-run writes no witness and changes neither stdout nor the exit code" classname="test"/>
 	<testcase name="refusals exit 2, before the gate runs, and write nothing" classname="test"/>
@@ -2437,9 +2455,9 @@
 	<testcase name="a path that escapes the judged tree makes the contract malformed and is never followed" classname="test"/>
 	<testcase name="the produces↔gate join breaks both ways, by descriptor — and stays silent before any contract exists" classname="test"/>
 	<testcase name="the control kinds are exactly the shipped strict adapters — the closed list the ADR names" classname="test"/>
-	<!-- tests 2433 -->
+	<!-- tests 2451 -->
 	<!-- suites 0 -->
-	<!-- pass 2432 -->
+	<!-- pass 2450 -->
 	<!-- fail 0 -->
 	<!-- cancelled 0 -->
 	<!-- skipped 1 -->
