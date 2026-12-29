@@ -102,3 +102,11 @@ replayed by `test/support/gitlab-stub.js`. One file per response; each names its
 All 7 files are `docs-example` today. To refresh them: `python3 test/gitlab-bench/docs-fixtures.py test/fixtures/gitlab`
 (reads gitlab.com). To replace them with recordings: the procedure in `docs/gitlab-bench.md`.
 `test/unit/gitlab-bench.test.js` refuses a file with no provenance and any unredacted credential.
+
+## `analysis-corpus.json`
+
+475 small delivered trees, taken from the analyzer tests, and what each analysis policy says of them: findings and
+disclosures. `test/unit/analysis-policy.test.js` compares them on every run (ADR-0134 decision 3). The readings of
+`runward-analysis/1` were taken with the build of the tag `v0.47.0`. When the current, unreleased policy changes its
+reading on purpose, `node scripts/record-analysis-corpus.mjs` records it again: read the diff. A new tree goes at the
+end of `trees`.

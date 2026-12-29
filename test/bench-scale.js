@@ -46,7 +46,7 @@ console.log(`runward bench — median of ${RUNS} runs (after 1 warm-up), Node ${
 const setPin = (missionRoot, on) => {
   const f = join(missionRoot, "runward", "scaffold-lock.json");
   const j = JSON.parse(readFileSync(f, "utf8"));
-  if (on) j.analysis = "runward-analysis/1"; else delete j.analysis;
+  if (on) j.analysis = "runward-analysis/2"; else delete j.analysis;
   writeFileSync(f, `${JSON.stringify(j, null, 2)}\n`);
 };
 

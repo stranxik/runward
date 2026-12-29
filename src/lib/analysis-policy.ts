@@ -30,6 +30,13 @@ export interface SecretFormat {
   example?: string;
 }
 
+/** Paths of a language's standard library, each covering what is under it (`std::fmt` covers
+ *  `std::fmt::Display`). A path under `except` is refused though its module is in `allowed`. */
+export interface CoreLibrary {
+  allowed: readonly string[];
+  except: readonly string[];
+}
+
 export interface AnalysisPolicy {
   id: string;
   /** Extensions the families read as JavaScript or TypeScript source. */
@@ -47,6 +54,8 @@ export interface AnalysisPolicy {
   /** Directory names set aside only at the project root or beside a `package.json`: build output.
    *  Anywhere else (a `src/build/` directory) they are read like any directory. */
   buildOutputDirectories: readonly string[];
+  /** Build output set aside beside a manifest of another ecosystem: the directory names, by manifest name. */
+  buildOutputBeside?: Readonly<Record<string, readonly string[]>>;
   /** A file is a test when its name matches one of these (basename), when it sits under a directory
    *  named in `testDirectories`, or under `__tests__`. The conventions of node:test, Jest and Vitest. */
   testFileNames: readonly string[];
@@ -61,15 +70,24 @@ export interface AnalysisPolicy {
   codeExecutionModules: readonly string[];
   /** Refused in the domain core as the `network` capability. */
   networkModules: readonly string[];
+  /** The language plugins that read the code under this policy, by id (ADR-0133, ADR-0134). Absent: the
+   *  JavaScript/TypeScript reading alone, which is what `runward-analysis/1` was released with. */
+  plugins?: readonly string[];
   /** ADR-0133: per-language builtin or external modules that open a capability, keyed by plugin id.
-   *  The plugin supplies the module path; the shared capability family judges it against this table. */
-  languageCapabilities: Readonly<Record<string, Readonly<Record<string, PluginCapability>>>>;
+   *  The plugin supplies the path; the shared capability family judges it against this table. A key covers
+   *  what is under it, and a whole module or a glob opens what the types listed right under it open: with
+   *  `std::process::Command` listed, `use std::process::*` spawns and `std::process::exit` does not. */
+  languageCapabilities?: Readonly<Record<string, Readonly<Record<string, PluginCapability>>>>;
+  /** ADR-0134: the standard library the domain core may use with no row in `runward/analysis.md`,
+   *  because it does not reach outside the process, keyed by plugin id. */
+  coreLibrary?: Readonly<Record<string, CoreLibrary>>;
   secretFormats: readonly SecretFormat[];
   /** Hosts whose credentials in a URL are a local or documentation placeholder. */
   placeholderHosts: readonly string[];
 }
 
-export const DEFAULT_ANALYSIS_POLICY = "runward-analysis/1";
+/** The policy a new mission is born with (ADR-0118 decision 4). An existing mission keeps its pin. */
+export const DEFAULT_ANALYSIS_POLICY = "runward-analysis/2";
 
 const POLICY_1: AnalysisPolicy = {
   id: "runward-analysis/1",
@@ -103,15 +121,6 @@ const POLICY_1: AnalysisPolicy = {
   processExecutionModules: ["child_process"],
   codeExecutionModules: ["vm"],
   networkModules: ["http", "https", "http2", "net", "tls", "dgram", "dns"],
-  languageCapabilities: {
-    rust: {
-      "std::net": "network",
-      "std::process": "process-execution",
-      "std::env": "environment",
-      // External crates that open the network, judged as imports (not invisible).
-      "tokio": "network", "reqwest": "network", "hyper": "network",
-    },
-  },
   secretFormats: [
     { id: "model-api-key", needles: ["sk-"], label: "model provider API key (sk-live/sk-proj/sk-ant/sk-svcacct/sk-admin)",
       pattern: "\\bsk-(?:live|proj|ant|svcacct|admin)-[A-Za-z0-9_-]{20,200}" },
@@ -139,7 +148,69 @@ const POLICY_1: AnalysisPolicy = {
   placeholderHosts: ["localhost", "127.0.0.1", "0.0.0.0", "::1", "example.com", "example.org", "example.net"],
 };
 
-/** Every policy this version ships, by id. Frozen: an entry is never edited once released. */
+/**
+ * ADR-0134: what the domain core may use of the Rust standard library with no allowance row. Values,
+ * types and traits only: no clock, no thread, no input or output, no randomness, no process, no file.
+ * Named by the `std` path; `core::` and `alloc::` are read as the same module. A module that mixes both
+ * kinds is left out whole, or listed item by item where the item is plainly a value (`Duration`, `Arc`).
+ * What is left out and why is in the record, module by module.
+ */
+const RUST_CORE_LIBRARY: CoreLibrary = {
+  allowed: [
+    // Values, text and numbers.
+    "std::array", "std::ascii", "std::char", "std::num", "std::option", "std::primitive", "std::result",
+    "std::slice", "std::str", "std::string", "std::vec",
+    "std::f32", "std::f64", "std::i8", "std::i16", "std::i32", "std::i64", "std::i128", "std::isize",
+    "std::u8", "std::u16", "std::u32", "std::u64", "std::u128", "std::usize",
+    // Traits and the types that carry them.
+    "std::any", "std::borrow", "std::clone", "std::cmp", "std::convert", "std::default", "std::error", "std::fmt",
+    "std::future", "std::hash", "std::iter", "std::marker", "std::ops", "std::prelude",
+    // Memory the process already holds.
+    "std::boxed", "std::cell", "std::collections", "std::mem", "std::pin", "std::rc",
+    // Single items of modules left out: a length of time is not a clock, a shared pointer is not a lock, an
+    // address opens no connection (what resolves a name, `ToSocketAddrs`, is left out).
+    "std::time::Duration", "std::sync::Arc", "std::sync::Weak",
+    "std::net::IpAddr", "std::net::Ipv4Addr", "std::net::Ipv6Addr",
+    // Macros that build a value, check one, or name the source. `std::panic!` is not the module `std::panic`.
+    "std::assert", "std::assert_eq", "std::assert_ne", "std::assert_matches", "std::cfg", "std::column", "std::compile_error",
+    "std::concat", "std::concat_bytes", "std::concat_idents", "std::debug_assert", "std::debug_assert_eq", "std::debug_assert_ne",
+    "std::debug_assert_matches", "std::file", "std::format", "std::format_args",
+    "std::line", "std::matches", "std::module_path", "std::panic!", "std::stringify", "std::todo", "std::try", "std::unimplemented",
+    "std::unreachable", "std::write", "std::writeln",
+  ],
+  // Each draws its keys from the operating system.
+  except: ["std::hash::RandomState", "std::collections::hash_map::RandomState"],
+};
+
+/** ADR-0134: everything `runward-analysis/1` holds, plus the Rust reading of ADR-0133. */
+const POLICY_2: AnalysisPolicy = {
+  ...POLICY_1,
+  id: "runward-analysis/2",
+  plugins: ["javascript", "rust"],
+  buildOutputBeside: { "Cargo.toml": ["target"] },
+  languageCapabilities: {
+    rust: {
+      "std::net": "network",
+      // What starts a process, and what holds one. `ExitCode`, `Termination`, `exit`, `abort` and `id` do neither.
+      "std::process::Command": "process-execution", "std::process::CommandArgs": "process-execution",
+      "std::process::CommandEnvs": "process-execution", "std::process::Child": "process-execution",
+      "std::process::ChildStdin": "process-execution", "std::process::ChildStdout": "process-execution",
+      "std::process::ChildStderr": "process-execution", "std::process::Stdio": "process-execution",
+      "std::os::unix::process": "process-execution", "std::os::windows::process": "process-execution",
+      "std::os::linux::process": "process-execution",
+      "std::env": "environment", "std::option_env": "environment",
+      // The macros, which `core` has too. `core::net` has none of the sockets of `std::net`, and is not listed.
+      "core::env": "environment", "core::option_env": "environment",
+      // External crates that open the network, judged as imports (not invisible).
+      "tokio": "network", "reqwest": "network", "hyper": "network",
+    },
+  },
+  coreLibrary: { rust: RUST_CORE_LIBRARY },
+};
+
+/** Every policy this version ships, by id. Frozen: an entry is never edited once released, and
+ *  test/unit/analysis-policy.test.js holds the digest of each released one. */
 export const ANALYSIS_POLICIES: Readonly<Record<string, AnalysisPolicy>> = Object.freeze({
   [POLICY_1.id]: Object.freeze(POLICY_1),
+  [POLICY_2.id]: Object.freeze(POLICY_2),
 });

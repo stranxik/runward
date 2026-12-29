@@ -34,6 +34,9 @@ npm ci && npm run build
 node scripts/measure-analyzers.mjs --build . --out /path/to/output
 ```
 
+Since ADR-0134, `init` pins `runward-analysis/2`. Its JavaScript and TypeScript reading is that of
+`runward-analysis/1`; add `--policy runward-analysis/1` to pin the policy measured here.
+
 For each repository it fetches the pinned commit once (`git`, depth 1), then for each of two profiles copies
 the tree, sets a mission up the supported way (`runward --yes init --path <tree>`, which pins the analysis
 policy, ADR-0118 decision 4), and runs `runward check --strict --json --path <tree>`:
