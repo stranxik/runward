@@ -17,9 +17,9 @@
     },
     {
       "module": "check-contract",
-      "sha256": "d9a73b3c7d518061f828656528691992dafd14ca24d9958efa7523948216fa9e",
-      "run": "42807507563",
-      "measuredAt": "2026-11-10"
+      "sha256": "98768238d0f8243ed3c8eb10ecc03f017392b221d6023cfbb3816767a1b11e36",
+      "run": "52505319282",
+      "measuredAt": "2026-12-29"
     },
     {
       "module": "citations",
